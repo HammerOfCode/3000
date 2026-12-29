@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'commons_photos.dart';
 import 'equipment_page.dart';
 import 'gemma_routine_ai.dart';
@@ -173,16 +175,16 @@ class _WorkoutPageState extends State<WorkoutPage> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              padding: const EdgeInsets.only(bottom: AppLayout.gap),
               child: Text(
-                'Choose a replacement',
+                context.tr('Choose a replacement'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
             for (final option in alternatives)
               ListTile(
-                title: Text(option.name),
-                subtitle: Text(option.equipmentLabel),
+                title: Text(context.tr(option.name)),
+                subtitle: Text(_equipmentLabel(context, option)),
                 onTap: () => Navigator.pop(context, option),
               ),
           ],
@@ -198,6 +200,11 @@ class _WorkoutPageState extends State<WorkoutPage> {
     setState(() => _routine[index] = RoutineItem(item.movement, replacement));
   }
 
+  String _equipmentLabel(BuildContext context, Exercise exercise) =>
+      exercise.equipment.isEmpty
+      ? context.tr('Bodyweight')
+      : exercise.equipment.map((entry) => context.tr(entry.label)).join(' + ');
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -205,74 +212,122 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final sets = setsPerExercise(_minutes, _experience, areaCount: areaCount);
     final equipmentCount = widget.available.length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      primary: false,
+      padding: AppLayout.pagePadding,
       children: [
-        Text(
-          'Build a workout',
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.8,
+        Semantics(
+          header: true,
+          child: Text(
+            context.tr('Build a workout'),
+            style: theme.textTheme.headlineMedium,
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.checklist, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                equipmentCount == 0
-                    ? 'Bodyweight only. Add gear in Equipment anytime.'
-                    : '$equipmentCount equipment ${equipmentCount == 1 ? 'type' : 'types'} available',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Text('Target areas', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
         Text(
-          'Choose $minTargetAreas–$maxTargetAreas areas. $areaCount selected.',
-          style: theme.textTheme.bodySmall,
+          equipmentCount == 0
+              ? context.tr('Bodyweight only. Add gear in Equipment anytime.')
+              : context.tr(
+                  equipmentCount == 1
+                      ? '{count} equipment type available'
+                      : '{count} equipment types available',
+                  {'count': equipmentCount},
+                ),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: AppLayout.gap),
+        const Divider(),
         Wrap(
-          spacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            ActionChip(
-              label: const Text('Full body'),
+            Text(
+              context.tr('Target areas'),
+              style: theme.textTheme.titleMedium,
+            ),
+            TextButton(
               onPressed: () => _update(() {
                 _areas
                   ..clear()
                   ..addAll(fullBodyAreas);
               }),
+              child: Text(context.tr('Full body')),
             ),
-            for (final area in BodyArea.values)
-              FilterChip(
-                label: Text(area.label),
-                selected: _areas.contains(area),
-                onSelected: _areas.contains(area) || areaCount < maxTargetAreas
-                    ? (selected) => _update(() {
-                        if (selected) {
-                          _areas.add(area);
-                        } else {
-                          _areas.remove(area);
-                        }
-                      })
-                    : null,
-              ),
           ],
         ),
+        Text(
+          context.tr('Choose {min}–{max} areas. {count} selected.', {
+            'min': minTargetAreas,
+            'max': maxTargetAreas,
+            'count': areaCount,
+          }),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 4),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 8.0;
+            final labels = [
+              for (final area in BodyArea.values) context.tr(area.label),
+            ];
+            final widestLabel = labels
+                .map(
+                  (label) => TextPainter.computeWidth(
+                    text: TextSpan(
+                      text: label,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  ),
+                )
+                .reduce((first, second) => first > second ? first : second);
+            // Keep enough space for the checkmark without moving the controls.
+            final minWidth = widestLabel + 52;
+            final columns = ((constraints.maxWidth + gap) / (minWidth + gap))
+                .floor()
+                .clamp(1, 3);
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              children: [
+                for (final (index, area) in BodyArea.values.indexed)
+                  SizedBox(
+                    width: width,
+                    child: FilterChip(
+                      label: Align(
+                        heightFactor: 1,
+                        child: Text(labels[index], textAlign: TextAlign.center),
+                      ),
+                      selected: _areas.contains(area),
+                      onSelected:
+                          _areas.contains(area) || areaCount < maxTargetAreas
+                          ? (selected) => _update(() {
+                              if (selected) {
+                                _areas.add(area);
+                              } else {
+                                _areas.remove(area);
+                              }
+                            })
+                          : null,
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
         const SizedBox(height: 16),
-        Text('Experience', style: theme.textTheme.titleMedium),
+        Text(context.tr('Experience'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
           children: [
             for (final level in Experience.values)
               ChoiceChip(
-                label: Text(level.label),
+                label: Text(context.tr(level.label)),
                 selected: _experience == level,
                 onSelected: (selected) {
                   if (selected) _update(() => _experience = level);
@@ -281,14 +336,14 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ],
         ),
         const SizedBox(height: 16),
-        Text('Time limit', style: theme.textTheme.titleMedium),
+        Text(context.tr('Time limit'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
           children: [
             for (final minutes in [15, 25, 40])
               ChoiceChip(
-                label: Text('$minutes min'),
+                label: Text(context.tr('{minutes} min', {'minutes': minutes})),
                 selected: _minutes == minutes,
                 onSelected: (selected) {
                   if (selected) _update(() => _minutes = minutes);
@@ -296,14 +351,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppLayout.gap),
+        const Divider(),
+        const SizedBox(height: 4),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: const Text('Use AI'),
+          title: Text(context.tr('Use AI')),
           subtitle: Text(
-            widget.ai.supported
-                ? 'Choose exercises with on-device Gemma.'
-                : 'Gemma requires a compatible 64-bit device.',
+            context.tr(
+              widget.ai.supported
+                  ? 'Choose exercises with on-device Gemma.'
+                  : 'Gemma requires a compatible 64-bit device.',
+            ),
           ),
           value: _useAi,
           onChanged: widget.ai.supported ? _toggleAi : null,
@@ -311,16 +370,24 @@ class _WorkoutPageState extends State<WorkoutPage> {
         if (_useAi) ...[
           if (_downloadProgress case final progress?) ...[
             LinearProgressIndicator(value: progress),
-            Text('Downloading Gemma · ${(progress * 100).round()}%'),
+            Text(
+              context.tr('Downloading Gemma · {progress}%', {
+                'progress': (progress * 100).round(),
+              }),
+            ),
           ] else if (_modelReady == null)
-            const Text('Checking for a downloaded model…')
+            Text(context.tr('Checking for a downloaded model…'))
           else if (_modelReady == false)
             OutlinedButton.icon(
               onPressed: _downloadModel,
               icon: const Icon(Icons.download_outlined),
-              label: const Text('Download Gemma · 2.4 GiB'),
+              label: Text(context.tr('Download Gemma · 2.4 GiB')),
             ),
-          if (_downloadError case final error?) Text(error),
+          if (_downloadError case final error?)
+            Text(
+              context.tr(error),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
         ],
         const SizedBox(height: 12),
         FilledButton(
@@ -328,7 +395,9 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ? _buildRoutine
               : null,
           child: Text(
-            _useAi && _buildingAi ? 'Building with Gemma…' : 'Build routine',
+            context.tr(
+              _useAi && _buildingAi ? 'Building with Gemma…' : 'Build routine',
+            ),
           ),
         ),
         if (_routine.isNotEmpty) ...[
@@ -336,18 +405,27 @@ class _WorkoutPageState extends State<WorkoutPage> {
           const Divider(),
           const SizedBox(height: 8),
           Text(
-            'Your routine',
+            context.tr('Your routine'),
             key: _result,
             style: theme.textTheme.headlineSmall,
           ),
           const SizedBox(height: 4),
-          if (_routineStatus case final status?) Text(status),
+          if (_routineStatus case final status?) Text(context.tr(status)),
           Text(
-            '${_routine.length} exercises · $sets sets each · ${_experience.restSeconds}s rest between sets',
+            context.tr(
+              '{count} exercises · {sets} sets each · {rest}s rest between sets',
+              {
+                'count': _routine.length,
+                'sets': sets,
+                'rest': _experience.restSeconds,
+              },
+            ),
           ),
           const SizedBox(height: 12),
-          for (final (index, item) in _routine.indexed)
+          for (final (index, item) in _routine.indexed) ...[
+            const Divider(),
             _exerciseTile(index, item),
+          ],
         ],
       ],
     );
@@ -357,7 +435,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final exercise = item.exercise;
     final photo = exercise.photo;
     final alternatives = _alternatives(item);
-    final reps = '${_experience.minReps}–${_experience.maxReps} reps';
+    final reps = context.tr('{min}–{max} reps', {
+      'min': _experience.minReps,
+      'max': _experience.maxReps,
+    });
     return RepDbImageChoice(
       asset: repDbAsset('flat', repDbExerciseImages[exercise.name]),
       builder: (context, illustration) => ListTile(
@@ -365,16 +446,18 @@ class _WorkoutPageState extends State<WorkoutPage> {
         leading: illustration == null && photo == null
             ? null
             : _exercisePhoto(exercise.name, photo, illustration),
-        title: Text(exercise.name),
+        title: Text(context.tr(exercise.name)),
         subtitle: Text(
-          '${item.movement.area.label} · ${exercise.equipmentLabel}\n'
-          '$reps${exercise.perSide ? ' per side' : ''}',
+          '${context.tr(item.movement.area.label)} · ${_equipmentLabel(context, exercise)}\n'
+          '${exercise.perSide ? context.tr('{reps} per side', {'reps': reps}) : reps}',
         ),
         isThreeLine: true,
         trailing: alternatives.isEmpty
             ? null
             : IconButton(
-                tooltip: 'Swap ${exercise.name}',
+                tooltip: context.tr('Swap {name}', {
+                  'name': context.tr(exercise.name),
+                }),
                 icon: const Icon(Icons.swap_horiz),
                 onPressed: () => _swap(index, alternatives),
               ),
@@ -387,15 +470,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
     CommonsPhoto? photo,
     String? illustration,
   ) {
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(AppLayout.radius);
     return Tooltip(
-      message: 'View $name photo',
+      message: context.tr('View {name} photo', {'name': context.tr(name)}),
       child: InkWell(
         borderRadius: radius,
         onTap: () => showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(name),
+            title: Text(context.tr(name)),
             scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -416,7 +499,7 @@ class _WorkoutPageState extends State<WorkoutPage> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Close'),
+                child: Text(context.tr('Close')),
               ),
             ],
           ),

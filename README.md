@@ -1,8 +1,16 @@
-# 3000
+# Set & Station
 
-3000 is an offline Flutter workout planner. Sign in with **user** for both the ID and password, enter your height and weight, and open **Equipment** to search the catalog and check off what your gym has. **My gym** shows your saved selections and custom equipment. Under **Workout**, choose two to four target areas, an experience level, and a time limit, then tap **Build routine**. **Full body** selects legs, chest, back, and core. Tap a photo to enlarge it or use the swap button to find an available replacement.
+<img src="assets/brand/station_mark.png" width="88" height="88" alt="Set &amp; Station app icon, an angular navy S on powder blue">
 
-The app can build bodyweight routines before you enter any equipment. Use **Add equipment** to save machines by name. Choose an exercise match to include that machine in recommendations, or keep it as an inventory entry. Your profile and equipment are saved on the device. The muscle mass field accepts an optional reading from a body composition assessment.
+Set & Station is an offline Flutter workout planner. Sign in with **user** for both the ID and password, enter your height and weight, and open **Equipment** to search the catalog and check off what your gym has. **My gym** shows your saved selections and custom equipment. Under **Workout**, choose two to four target areas, an experience level, and a time limit, then tap **Build routine**. **Full body** selects legs, chest, back, and core. Tap a photo to enlarge it or use the swap button to find an available replacement.
+
+The app can build bodyweight routines before you enter any equipment. Use **Add equipment** to save machines by name. Choose an exercise match to include that machine in recommendations, or keep it as an inventory entry.
+
+In **Profile**, use **Add photo** to choose a picture from your library, pick a pastel team, and tap **Save profile** to remember your team and measurements. Height and weight show a rough adult skeletal muscle mass range. Adding age and sex narrows that range, and you can enter a body composition reading in the measured field. The estimate uses a study model for ages 20–81 and BMI below 30. Your profile, photo, and equipment are saved on the device. [Skeletal muscle mass study](https://pubmed.ncbi.nlm.nih.gov/10966902/)
+
+Open the three-line menu and choose **Week planner** to see the full month. Dates from neighboring months fill the first and last weeks where they overlap. Select any visible date to plan a gym day or log completed visits. Use the arrows to change months, tap the month heading to jump to a date, or tap **Today** to return. The visit total follows the selected date's week, and your records are saved on the device.
+
+Set & Station opens in dark mode by default. Choose **Appearance** in the three-line menu to switch to light mode or follow your device’s setting. English and Korean follow the system or app language setting. The palette and shared component styles are in `lib/app_theme.dart`.
 
 ### Optional AI workout choices
 
@@ -10,13 +18,9 @@ The app can build bodyweight routines before you enter any equipment. Use **Add 
 
 ## Screenshots
 
-| Equipment catalog | Workout with Gemma |
-| --- | --- |
-| <img src="docs/screenshots/equipment.png" width="260" alt="Equipment catalog with machine illustrations, availability checkboxes, and detail buttons"> | <img src="docs/screenshots/gemma-workout.png" width="260" alt="Workout showing exercises selected on-device by Gemma"> |
-| **Leg press demo at the starting angle** | **Leg press demo after dragging** |
-| <img src="docs/screenshots/leg-press.png" width="260" alt="Leg press 3D demo at its starting front three-quarter angle"> | <img src="docs/screenshots/leg-press-rotated.png" width="260" alt="The same leg press demo from a second angle after dragging"> |
-
-Illustration credit for the catalog and workout screenshots. [Exercise data by RepDB (repdb.co)](https://repdb.co/)
+| Sign-in | Workout builder | Week planner |
+| --- | --- | --- |
+| <img src="docs/screenshots/set-and-station-sign-in.png" width="230" alt="Set &amp; Station sign-in on Android with the powder-blue app icon and demo sign-in form"> | <img src="docs/screenshots/set-and-station-workout.png" width="230" alt="Set &amp; Station workout builder with target areas, experience, time limits, and the optional AI toggle"> | <img src="docs/screenshots/set-and-station-planner.png" width="230" alt="Week planner showing a full month with dates from the neighboring months"> |
 
 ## Run on Android
 
@@ -66,6 +70,8 @@ Common machine names in the catalog were cross-checked against [Yash Gym Tabular
 To bundle the selected free RepDB stills for offline use, run `flutter pub get` and then `dart tool/fetch_repdb_assets.dart` from the project folder before building. The script downloads only the images used by the app at a pinned revision. The public source tree contains the mappings and script. **Photo credits** includes the required attribution. The Wikimedia Commons photographs serve as fallbacks and retain their [individual credits](assets/commons/ATTRIBUTION.md). [RepDB free-tier license](https://huggingface.co/datasets/RepDB/exercise-dataset/blob/main/LICENSE.md)
 
 ## Add a machine 360° view
+
+The leg press demo shows the model at its [starting angle](docs/screenshots/leg-press.png) and [after dragging](docs/screenshots/leg-press-rotated.png).
 
 1. Open `lib/equipment_page.dart` and find the machine's `Equipment` entry. Add `media: MachineMedia(model3dUrl: 'assets/models/machine.glb')`, or use an HTTPS URL serving a self-contained GLB 2.0 file. Use a versioned URL for model updates. Remote GLBs are cached by URL in the device's app cache. An optional `posterUrl` can point to an app asset or an HTTPS image.
 2. For a turntable sequence, leave `model3dUrl` empty and pass the images in order through `spinFrames`. Supply 24–36 consistently lit, evenly spaced frames with the front three-quarter angle first. Register any bundled frame directories under Flutter assets in `pubspec.yaml`. A single equipment photo goes in the poster field.

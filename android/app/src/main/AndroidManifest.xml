@@ -1,8 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="3000"
+        android:label="@string/app_name"
         android:name="${applicationName}"
+        android:localeConfig="@xml/app_locales"
         android:networkSecurityConfig="@xml/machine_viewer_network_security"
         android:icon="@mipmap/ic_launcher">
         <activity

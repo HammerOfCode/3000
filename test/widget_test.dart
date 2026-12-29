@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gym_ready/main.dart';
+import 'package:gym_ready/workout_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<SharedPreferences> preferences() async {
@@ -12,7 +15,24 @@ Future<void> signIn(WidgetTester tester, SharedPreferences prefs) async {
   await tester.pumpWidget(GymReadyApp(preferences: prefs));
   await tester.enterText(find.byType(TextFormField).at(0), 'user');
   await tester.enterText(find.byType(TextFormField).at(1), 'user');
-  await tester.tap(find.text('Sign in'));
+  final signInButton = find.text('Sign in');
+  await tester.ensureVisible(signInButton);
+  await tester.tap(signInButton);
+  await tester.pumpAndSettle();
+}
+
+Finder _workoutScroll() => find.descendant(
+  of: find.byType(WorkoutPage),
+  matching: find.byType(Scrollable),
+);
+
+Finder _buildRoutineButton() =>
+    find.widgetWithText(FilledButton, 'Build routine');
+
+Future<void> _buildRoutine(WidgetTester tester) async {
+  final button = _buildRoutineButton();
+  await tester.scrollUntilVisible(button, 180, scrollable: _workoutScroll());
+  await tester.tap(button);
   await tester.pumpAndSettle();
 }
 
@@ -71,8 +91,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Legs'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Build routine'));
-    await tester.pumpAndSettle();
+    await _buildRoutine(tester);
 
     final photo = find.byTooltip('View Bodyweight squat photo');
     expect(photo, findsOneWidget);
@@ -107,8 +126,18 @@ void main() {
     await tester.tap(find.text('Workout'));
     await tester.pumpAndSettle();
 
-    final buildButton = find.widgetWithText(FilledButton, 'Build routine');
-    FilledButton build() => tester.widget<FilledButton>(buildButton);
+    Future<void> expectCanBuild(bool enabled) async {
+      final button = _buildRoutineButton();
+      await tester.scrollUntilVisible(
+        button,
+        180,
+        scrollable: _workoutScroll(),
+      );
+      expect(tester.widget<FilledButton>(button).onPressed != null, enabled);
+      tester.state<ScrollableState>(_workoutScroll()).position.jumpTo(0);
+      await tester.pumpAndSettle();
+    }
+
     FilterChip area(String label) =>
         tester.widget<FilterChip>(find.widgetWithText(FilterChip, label));
     Future<void> pick(String label) async {
@@ -116,11 +145,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(build().onPressed, isNull);
+    await expectCanBuild(false);
     await pick('Chest');
-    expect(build().onPressed, isNull);
+    await expectCanBuild(false);
     await pick('Back');
-    expect(build().onPressed, isNotNull);
+    await expectCanBuild(true);
     expect(area('Chest').selected, isTrue);
     expect(area('Back').selected, isTrue);
     await pick('Legs');
@@ -135,14 +164,14 @@ void main() {
     await pick('Shoulders');
     await pick('Legs');
     await pick('Back');
-    expect(build().onPressed, isNull);
+    await expectCanBuild(false);
 
     await pick('Full body');
     expect(area('Chest').selected, isTrue);
     expect(area('Back').selected, isTrue);
     expect(area('Legs').selected, isTrue);
     expect(area('Core').selected, isTrue);
-    expect(build().onPressed, isNotNull);
+    await expectCanBuild(true);
   });
 
   testWidgets('mock login rejects invalid credentials and opens the app', (
@@ -150,15 +179,18 @@ void main() {
   ) async {
     final prefs = await preferences();
     await tester.pumpWidget(GymReadyApp(preferences: prefs));
-    expect(find.text('3000'), findsOneWidget);
+    expect(find.text('Set & Station'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(0), 'user');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong');
+    await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Use the demo ID and password.'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(1), 'user');
+    await tester.ensureVisible(find.text('Sign in'));
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
+    expect(find.text('Set & Station'), findsOneWidget);
     expect(find.text('Your measurements'), findsOneWidget);
   });
 
@@ -171,9 +203,21 @@ void main() {
     await tester.tap(find.text('Save profile'));
     await tester.pumpAndSettle();
     expect(find.text('Enter a positive number.'), findsNWidgets(2));
-    await tester.enterText(find.byType(TextFormField).at(0), '175');
-    await tester.enterText(find.byType(TextFormField).at(1), '72.5');
-    await tester.enterText(find.byType(TextFormField).at(2), '31');
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Height (cm)'),
+      '175',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Weight (kg)'),
+      '72.5',
+    );
+    await tester.enterText(
+      find.widgetWithText(
+        TextFormField,
+        'Measured skeletal muscle mass (kg, optional)',
+      ),
+      '31',
+    );
     await tester.ensureVisible(find.text('Save profile'));
     await tester.tap(find.text('Save profile'));
     await tester.pumpAndSettle();
@@ -185,6 +229,80 @@ void main() {
     expect(find.text('175'), findsOneWidget);
     expect(find.text('72.5'), findsOneWidget);
     expect(find.text('31'), findsOneWidget);
+  });
+
+  testWidgets('profile estimates muscle mass and restores the selected team', (
+    tester,
+  ) async {
+    final prefs = await preferences();
+    await signIn(tester, prefs);
+    expect(find.text('Profile photo'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNWidgets(5));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Mint'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Mint'))
+          .selected,
+      isTrue,
+    );
+
+    final height = find.widgetWithText(TextFormField, 'Height (cm)');
+    final weight = find.widgetWithText(TextFormField, 'Weight (kg)');
+    await tester.ensureVisible(height);
+    await tester.enterText(height, '175');
+    await tester.enterText(weight, '72,5');
+    await tester.pumpAndSettle();
+    expect(find.text('19–34 kg'), findsOneWidget);
+
+    final age = find.widgetWithText(TextFormField, 'Age (optional)');
+    await tester.ensureVisible(age);
+    await tester.enterText(age, '30');
+    final sex = find.byWidgetPredicate(
+      (widget) => widget is DropdownButtonFormField,
+    );
+    await tester.ensureVisible(sex);
+    await tester.tap(sex);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Male').last);
+    await tester.pumpAndSettle();
+    expect(find.text('31–33 kg'), findsOneWidget);
+
+    await tester.enterText(weight, '100');
+    await tester.pumpAndSettle();
+    expect(find.text('31–33 kg'), findsNothing);
+    expect(find.text('This model uses a BMI below 30.'), findsOneWidget);
+    await tester.enterText(weight, '72,5');
+    await tester.ensureVisible(find.text('Save profile'));
+    await tester.tap(find.text('Save profile'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await signIn(tester, prefs);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Mint'))
+          .selected,
+      isTrue,
+    );
+    expect(find.text('31–33 kg'), findsOneWidget);
+  });
+
+  testWidgets('profile reads a previously saved manual muscle measurement', (
+    tester,
+  ) async {
+    final prefs = await preferences();
+    await prefs.setString(
+      'profile.v1',
+      jsonEncode({'height': '180', 'weight': '80', 'muscle': '35'}),
+    );
+    await signIn(tester, prefs);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('35'), findsOneWidget);
+    expect(find.text('21–36 kg'), findsOneWidget);
   });
 
   testWidgets('equipment starts empty and availability survives reopening', (
@@ -225,8 +343,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Build routine'));
-    await tester.pumpAndSettle();
+    await _buildRoutine(tester);
     expect(find.text('Dumbbell floor press'), findsOneWidget);
     expect(find.text('Dumbbell bent-over row'), findsOneWidget);
     await tester.tap(find.byTooltip('Swap Dumbbell floor press'));
@@ -269,8 +386,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Build routine'));
-      await tester.pumpAndSettle();
+      await _buildRoutine(tester);
       expect(find.text('Machine chest press'), findsOneWidget);
       await tester.tap(find.text('Equipment'));
       await tester.pumpAndSettle();

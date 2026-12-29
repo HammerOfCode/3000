@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import 'app_strings.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -47,7 +49,7 @@ class RepDbCredit extends StatelessWidget {
       if (!opened && context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Visit repdb.co')));
+        ).showSnackBar(SnackBar(content: Text(context.tr('Visit repdb.co'))));
       }
     },
     child: const Text(repDbCredit),

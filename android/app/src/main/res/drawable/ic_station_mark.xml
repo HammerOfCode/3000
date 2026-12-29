@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/station_icon_ink"
+        android:pathData="M76,28 H45 L30,42 V52 L42,63 H64 V68 H30 V80 H63 L78,66 V55 L66,45 H44 V40 H76 Z" />
+</vector>

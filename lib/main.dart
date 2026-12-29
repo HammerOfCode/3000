@@ -1,47 +1,119 @@
 import 'package:flutter/material.dart';
-
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'commons_photos.dart';
 import 'equipment_page.dart';
 import 'profile_page.dart';
+import 'weekly_planner_page.dart';
 import 'workout_page.dart';
+
+const _appearanceKey = 'appearance.v1';
+const _appName = 'Set & Station';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(GymReadyApp(preferences: await SharedPreferences.getInstance()));
 }
 
-class GymReadyApp extends StatelessWidget {
+class GymReadyApp extends StatefulWidget {
   const GymReadyApp({super.key, required this.preferences});
   final SharedPreferences preferences;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = ColorScheme.fromSeed(
-      seedColor: const Color(0xff374448),
-      primary: const Color(0xff303b3e),
-      surface: const Color(0xfff7f7f4),
-    );
-    return MaterialApp(
-      title: '3000',
+  State<GymReadyApp> createState() => _GymReadyAppState();
+}
+
+class _GymReadyAppState extends State<GymReadyApp> {
+  late final _appearance = ValueNotifier(
+    ThemeMode.values.asNameMap()[widget.preferences.getString(
+          _appearanceKey,
+        )] ??
+        ThemeMode.dark,
+  );
+  final _lightTheme = buildAppTheme(Brightness.light);
+  final _darkTheme = buildAppTheme(Brightness.dark);
+
+  @override
+  void dispose() {
+    _appearance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: _appearance,
+    child: _LoginPage(preferences: widget.preferences, appearance: _appearance),
+    builder: (context, mode, home) => MaterialApp(
+      title: _appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: colors,
-        scaffoldBackgroundColor: colors.surface,
-        visualDensity: VisualDensity.standard,
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
+      theme: _lightTheme,
+      darkTheme: _darkTheme,
+      themeMode: mode,
+      scrollBehavior: const AppScrollBehavior(),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('en'), Locale('ko')],
+      home: home,
+    ),
+  );
+}
+
+class _Wordmark extends StatelessWidget {
+  const _Wordmark({this.large = false});
+
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final enlarged = MediaQuery.textScalerOf(context).scale(22) > 32;
+    final markSize = large ? 60.0 : 28.0;
+    final mark = ClipRRect(
+      borderRadius: BorderRadius.circular(large ? 12 : AppLayout.radius),
+      child: Image.asset(
+        'assets/brand/station_mark.png',
+        width: markSize,
+        height: markSize,
+        excludeFromSemantics: true,
       ),
-      home: _LoginPage(preferences: preferences),
+    );
+    final style = switch ((large, enlarged)) {
+      (true, true) => theme.textTheme.headlineMedium,
+      (true, false) => theme.textTheme.displaySmall,
+      (false, true) => theme.textTheme.titleMedium,
+      (false, false) => theme.textTheme.titleLarge,
+    };
+    final name = Text(
+      _appName,
+      style: style?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.5),
+    );
+    if (large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          mark,
+          const SizedBox(height: AppLayout.gap),
+          name,
+        ],
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 8),
+        Flexible(child: name),
+      ],
     );
   }
 }
 
 class _LoginPage extends StatefulWidget {
-  const _LoginPage({required this.preferences});
+  const _LoginPage({required this.preferences, required this.appearance});
   final SharedPreferences preferences;
+  final ValueNotifier<ThemeMode> appearance;
 
   @override
   State<_LoginPage> createState() => _LoginPageState();
@@ -59,7 +131,10 @@ class _LoginPageState extends State<_LoginPage> {
     }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => _GymHome(preferences: widget.preferences),
+        builder: (_) => _GymHome(
+          preferences: widget.preferences,
+          appearance: widget.appearance,
+        ),
       ),
     );
   }
@@ -79,48 +154,37 @@ class _LoginPageState extends State<_LoginPage> {
         child: Align(
           alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+            padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: AutofillGroup(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.primary,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(
-                          Icons.fitness_center,
-                          color: theme.colorScheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
+                    const _Wordmark(large: true),
+                    const SizedBox(height: AppLayout.gap),
                     Text(
-                      '3000',
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.6,
+                      context.tr(
+                        'Plan a workout around the equipment you have.',
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text('Plan a workout around the equipment you have.'),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: AppLayout.section),
+                    const Divider(),
+                    const SizedBox(height: AppLayout.section),
                     TextFormField(
                       controller: _id,
-                      decoration: const InputDecoration(labelText: 'User ID'),
+                      decoration: InputDecoration(
+                        labelText: context.tr('User ID'),
+                      ),
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _password,
-                      decoration: const InputDecoration(labelText: 'Password'),
+                      decoration: InputDecoration(
+                        labelText: context.tr('Password'),
+                      ),
                       obscureText: true,
                       onFieldSubmitted: (_) => _signIn(),
                     ),
@@ -129,7 +193,7 @@ class _LoginPageState extends State<_LoginPage> {
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          error,
+                          context.tr(error),
                           style: TextStyle(color: theme.colorScheme.error),
                         ),
                       ),
@@ -137,13 +201,14 @@ class _LoginPageState extends State<_LoginPage> {
                     const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _signIn,
-                      child: const Text('Sign in'),
+                      child: Text(context.tr('Sign in')),
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Demo ID and password are both user.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
+                      context.tr('Demo ID and password are both user.'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -157,8 +222,9 @@ class _LoginPageState extends State<_LoginPage> {
 }
 
 class _GymHome extends StatefulWidget {
-  const _GymHome({required this.preferences});
+  const _GymHome({required this.preferences, required this.appearance});
   final SharedPreferences preferences;
+  final ValueNotifier<ThemeMode> appearance;
 
   @override
   State<_GymHome> createState() => _GymHomeState();
@@ -182,6 +248,61 @@ class _GymHomeState extends State<_GymHome> {
       )
       .toSet();
   bool _savingEquipment = false;
+  bool _choosingAppearance = false;
+
+  Future<void> _chooseAppearance() async {
+    if (_choosingAppearance) return;
+    _choosingAppearance = true;
+    final current = widget.appearance.value;
+    try {
+      final selected = await showDialog<ThemeMode>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(context.tr('Appearance')),
+          children: [
+            for (final (mode, label) in const [
+              (ThemeMode.dark, 'Dark'),
+              (ThemeMode.light, 'Light'),
+              (ThemeMode.system, 'Use device setting'),
+            ])
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(mode),
+                child: Semantics(
+                  selected: current == mode,
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(context.tr(label))),
+                      if (current == mode) const Icon(Icons.check),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (selected == null || selected == current || !mounted) return;
+      if (!await widget.preferences.setString(_appearanceKey, selected.name)) {
+        _showAppearanceSaveError();
+        return;
+      }
+      if (mounted) widget.appearance.value = selected;
+    } on Exception {
+      _showAppearanceSaveError();
+    } finally {
+      _choosingAppearance = false;
+    }
+  }
+
+  void _showAppearanceSaveError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.tr('Could not save your appearance setting. Try again.'),
+        ),
+      ),
+    );
+  }
 
   Future<void> _setAvailable(Equipment item, bool checked) async {
     final next = {..._equipment};
@@ -222,8 +343,10 @@ class _GymHomeState extends State<_GymHome> {
     });
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save your equipment. Try again.'),
+        SnackBar(
+          content: Text(
+            context.tr('Could not save your equipment. Try again.'),
+          ),
         ),
       );
     }
@@ -231,12 +354,48 @@ class _GymHomeState extends State<_GymHome> {
 
   @override
   Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final compactLabels =
+        MediaQuery.sizeOf(context).width < 370 && textScaler.scale(14) > 19;
     return Scaffold(
+      drawer: Drawer(
+        child: SafeArea(
+          child: ListView(
+            primary: false,
+            padding: EdgeInsets.zero,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.calendar_month_outlined),
+                title: Text(context.tr('Week planner')),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  navigator.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          WeeklyPlannerPage(preferences: widget.preferences),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.contrast),
+                title: Text(context.tr('Appearance')),
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _chooseAppearance();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
       appBar: AppBar(
-        title: const Text('3000'),
+        toolbarHeight: textScaler.scale(22) > 32 ? textScaler.scale(54) : null,
+        title: const _Wordmark(),
         actions: [
           IconButton(
-            tooltip: 'Photo credits',
+            tooltip: context.tr('Photo credits'),
             icon: const Icon(Icons.info_outline),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const PhotoCreditsPage()),
@@ -244,44 +403,72 @@ class _GymHomeState extends State<_GymHome> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _selected,
-        children: [
-          WorkoutPage(
-            available: {
-              ..._equipment,
-              ..._namedEquipment.map((item) => item.match).nonNulls,
-            },
-          ),
-          EquipmentPage(
-            available: _equipment,
-            named: _namedEquipment,
-            onNamedChanged: _savingEquipment ? null : _setNamed,
-            onChanged: _savingEquipment ? null : _setAvailable,
-          ),
-          ProfilePage(
-            preferences: widget.preferences,
-            onSaved: () => setState(() => _selected = 0),
-          ),
-        ],
+      body: PageFrame(
+        child: IndexedStack(
+          index: _selected,
+          children: [
+            ExcludeFocus(
+              excluding: _selected != 0,
+              child: WorkoutPage(
+                available: {
+                  ..._equipment,
+                  ..._namedEquipment.map((item) => item.match).nonNulls,
+                },
+              ),
+            ),
+            ExcludeFocus(
+              excluding: _selected != 1,
+              child: EquipmentPage(
+                available: _equipment,
+                named: _namedEquipment,
+                onNamedChanged: _savingEquipment ? null : _setNamed,
+                onChanged: _savingEquipment ? null : _setAvailable,
+              ),
+            ),
+            ExcludeFocus(
+              excluding: _selected != 2,
+              child: ProfilePage(
+                preferences: widget.preferences,
+                onSaved: () => setState(() => _selected = 0),
+              ),
+            ),
+          ],
+        ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selected,
-        onDestinationSelected: (index) => setState(() => _selected = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.fitness_center),
-            label: 'Workout',
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.checklist),
-            label: 'Equipment',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: NavigationBar(
+            labelBehavior: compactLabels
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
+            selectedIndex: _selected,
+            onDestinationSelected: (index) => setState(() => _selected = index),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.fitness_center_outlined),
+                selectedIcon: const Icon(Icons.fitness_center),
+                label: context.tr('Workout'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.checklist),
+                label: context.tr('Equipment'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.person_outline),
+                selectedIcon: const Icon(Icons.person),
+                label: context.tr('Profile'),
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
+        ),
       ),
     );
   }

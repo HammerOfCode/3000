@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'machine_media.dart';
@@ -192,9 +195,9 @@ class _MachineViewer360State extends State<MachineViewer360> {
                     fit: StackFit.expand,
                     children: [
                       poster,
-                      const Center(
+                      Center(
                         child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading 360° view',
+                          semanticsLabel: context.tr('Loading 360° view'),
                         ),
                       ),
                     ],
@@ -202,11 +205,14 @@ class _MachineViewer360State extends State<MachineViewer360> {
                 ),
               ),
             if (_showHint)
-              const Positioned(
+              Positioned(
                 left: 12,
+                right: 64,
                 top: 12,
                 child: IgnorePointer(
-                  child: Chip(label: Text('360°  Drag to rotate')),
+                  child: _ViewerNotice(
+                    label: context.tr('360°  Drag to rotate'),
+                  ),
                 ),
               ),
             if (interactive && _loaded)
@@ -214,7 +220,7 @@ class _MachineViewer360State extends State<MachineViewer360> {
                 top: 8,
                 right: 8,
                 child: IconButton.filledTonal(
-                  tooltip: 'Reset view',
+                  tooltip: context.tr('Reset view'),
                   onPressed: () {
                     _interaction();
                     _reset?.call();
@@ -223,12 +229,40 @@ class _MachineViewer360State extends State<MachineViewer360> {
                 ),
               ),
             if (!interactive && _failed)
-              const Positioned(
+              Positioned(
                 left: 12,
+                right: 12,
                 bottom: 8,
-                child: Chip(label: Text('360° view unavailable')),
+                child: _ViewerNotice(
+                  label: context.tr('360° view unavailable'),
+                ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ViewerNotice extends StatelessWidget {
+  const _ViewerNotice({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(AppLayout.radius),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(label, style: theme.textTheme.bodySmall),
         ),
       ),
     );
@@ -257,7 +291,7 @@ class _MachinePoster extends StatelessWidget {
       return const Center(child: Icon(Icons.fitness_center, size: 60));
     }
     final key = ValueKey(source);
-    return uri.hasScheme
+    final image = uri.hasScheme
         ? Image.network(
             source,
             key: key,
@@ -270,5 +304,14 @@ class _MachinePoster extends StatelessWidget {
             fit: BoxFit.contain,
             errorBuilder: (_, _, _) => _image(backup, null),
           );
+    return source.startsWith('assets/repdb/equipment/')
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: equipmentImageSurface,
+              borderRadius: BorderRadius.circular(AppLayout.radius),
+            ),
+            child: image,
+          )
+        : image;
   }
 }

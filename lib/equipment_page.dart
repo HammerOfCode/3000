@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'commons_photos.dart';
 import 'machine_detail_page.dart';
 import 'machine_media.dart';
@@ -136,30 +138,38 @@ class _EquipmentPageState extends State<EquipmentPage> {
 
   @override
   Widget build(BuildContext context) {
+    bool matches(Equipment? item) =>
+        item != null &&
+        (item.matches(_query) ||
+            context.tr(item.label).toLowerCase().contains(_query));
     final catalog = Equipment.values.where(
-      (item) =>
-          (!_myGym || widget.available.contains(item)) && item.matches(_query),
+      (item) => (!_myGym || widget.available.contains(item)) && matches(item),
     );
     final named = widget.named.where(
-      (item) =>
-          item.name.toLowerCase().contains(_query) ||
-          (item.match?.matches(_query) ?? false),
+      (item) => item.name.toLowerCase().contains(_query) || matches(item.match),
     );
     final styles = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      primary: false,
+      padding: AppLayout.pagePadding,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
-        Text('Equipment catalog', style: styles.headlineSmall),
+        Semantics(
+          header: true,
+          child: Text(
+            context.tr('Equipment catalog'),
+            style: styles.headlineMedium,
+          ),
+        ),
         const SizedBox(height: 8),
-        const Text('Check what your gym has to use it in your workouts.'),
-        const SizedBox(height: 12),
+        Text(context.tr('Check what your gym has to use it in your workouts.')),
+        const SizedBox(height: AppLayout.gap),
         TextField(
           onChanged: (text) =>
               setState(() => _query = text.trim().toLowerCase()),
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            labelText: 'Search machines or gear',
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, size: AppLayout.iconSize),
+            labelText: context.tr('Search machines or gear'),
           ),
         ),
         const SizedBox(height: 8),
@@ -168,14 +178,14 @@ class _EquipmentPageState extends State<EquipmentPage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             FilterChip(
-              label: const Text('My gym'),
+              label: Text(context.tr('My gym')),
               selected: _myGym,
               onSelected: (selected) => setState(() => _myGym = selected),
             ),
             OutlinedButton.icon(
               onPressed: widget.onNamedChanged == null ? null : _addEquipment,
               icon: const Icon(Icons.add),
-              label: const Text('Add equipment'),
+              label: Text(context.tr('Add equipment')),
             ),
           ],
         ),
@@ -183,22 +193,25 @@ class _EquipmentPageState extends State<EquipmentPage> {
           Padding(
             padding: const EdgeInsets.only(top: 16),
             child: Text(
-              _query.isEmpty
-                  ? 'No saved equipment yet.'
-                  : 'No equipment matches your search.',
+              context.tr(
+                _query.isEmpty
+                    ? 'No saved equipment yet.'
+                    : 'No equipment matches your search.',
+              ),
             ),
           ),
         if (named.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text('Custom equipment', style: styles.titleMedium),
+          Text(context.tr('Custom equipment'), style: styles.titleMedium),
         ],
-        for (final item in named)
+        for (final item in named) ...[
+          const Divider(),
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(item.name),
-            subtitle: Text(item.match?.label ?? 'Inventory only'),
+            subtitle: Text(context.tr(item.match?.label ?? 'Inventory only')),
             trailing: IconButton(
-              tooltip: 'Remove ${item.name}',
+              tooltip: context.tr('Remove {name}', {'name': item.name}),
               icon: const Icon(Icons.remove_circle_outline),
               onPressed: widget.onNamedChanged == null
                   ? null
@@ -207,12 +220,15 @@ class _EquipmentPageState extends State<EquipmentPage> {
                     ),
             ),
           ),
+        ],
         for (final group in EquipmentGroup.values)
           if (catalog.any((item) => item.group == group)) ...[
             const SizedBox(height: 16),
-            Text(group.label, style: styles.titleMedium),
-            for (final item in catalog.where((item) => item.group == group))
-              _checkbox(item),
+            Text(context.tr(group.label), style: styles.titleMedium),
+            const SizedBox(height: 4),
+            for (final item in catalog.where(
+              (item) => item.group == group,
+            )) ...[const Divider(), _checkbox(item)],
           ],
       ],
     );
@@ -240,15 +256,24 @@ class _EquipmentPageState extends State<EquipmentPage> {
             builder: (context, bundledPoster) => CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
-              title: Text(item.label),
+              title: Text(context.tr(item.label)),
               secondary: bundledPoster != null
-                  ? Image.asset(
-                      bundledPoster,
-                      width: 48,
-                      height: 48,
-                      fit: BoxFit.contain,
-                      cacheWidth: 160,
-                      excludeFromSemantics: true,
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: equipmentImageSurface,
+                        borderRadius: BorderRadius.circular(AppLayout.radius),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Image.asset(
+                          bundledPoster,
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.contain,
+                          cacheWidth: 160,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
                     )
                   : photo == null
                   ? null
@@ -262,7 +287,9 @@ class _EquipmentPageState extends State<EquipmentPage> {
         ),
         IconButton(
           icon: const Icon(Icons.chevron_right),
-          tooltip: 'View ${item.label} details',
+          tooltip: context.tr('View {name} details', {
+            'name': context.tr(item.label),
+          }),
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => MachineDetailPage(equipment: item),
@@ -291,7 +318,7 @@ class _AddEquipmentDialogState extends State<_AddEquipmentDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add equipment'),
+      title: Text(context.tr('Add equipment')),
       scrollable: true,
       content: Form(
         key: _form,
@@ -301,14 +328,16 @@ class _AddEquipmentDialogState extends State<_AddEquipmentDialog> {
             TextFormField(
               textCapitalization: TextCapitalization.sentences,
               maxLength: 60,
-              decoration: const InputDecoration(labelText: 'Equipment name'),
+              decoration: InputDecoration(
+                labelText: context.tr('Equipment name'),
+              ),
               onChanged: (value) => _name = value.trim(),
               validator: (_) {
-                if (_name.isEmpty) return 'Enter a name.';
+                if (_name.isEmpty) return context.tr('Enter a name.');
                 if (widget.named.any(
                   (item) => item.name.toLowerCase() == _name.toLowerCase(),
                 )) {
-                  return 'That equipment is already in your list.';
+                  return context.tr('That equipment is already in your list.');
                 }
                 return null;
               },
@@ -316,13 +345,19 @@ class _AddEquipmentDialogState extends State<_AddEquipmentDialog> {
             const SizedBox(height: 16),
             DropdownButtonFormField<Equipment>(
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Exercise match'),
+              itemHeight: null,
+              decoration: InputDecoration(
+                labelText: context.tr('Exercise match'),
+              ),
               items: [
-                const DropdownMenuItem(child: Text('Inventory only')),
+                DropdownMenuItem(child: Text(context.tr('Inventory only'))),
                 for (final option in Equipment.values)
-                  DropdownMenuItem(value: option, child: Text(option.label)),
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(context.tr(option.label)),
+                  ),
               ],
-              hint: const Text('Inventory only'),
+              hint: Text(context.tr('Inventory only')),
               onChanged: (match) => _match = match,
             ),
           ],
@@ -331,7 +366,7 @@ class _AddEquipmentDialogState extends State<_AddEquipmentDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(context.tr('Cancel')),
         ),
         FilledButton(
           onPressed: () {
@@ -339,7 +374,7 @@ class _AddEquipmentDialogState extends State<_AddEquipmentDialog> {
               Navigator.pop(context, NamedEquipment(_name, _match));
             }
           },
-          child: const Text('Save equipment'),
+          child: Text(context.tr('Save equipment')),
         ),
       ],
     );

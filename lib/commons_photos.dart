@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'repdb_image.dart';
 
 enum CommonsLicense {
@@ -155,21 +157,23 @@ class PhotoCreditsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Photo credits')),
-      body: ListView.separated(
-        padding: const EdgeInsets.all(20),
-        itemCount: CommonsPhoto.values.length + 1,
-        separatorBuilder: (context, index) => const Divider(height: 24),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return const Align(
-              alignment: Alignment.centerLeft,
-              child: RepDbCredit(),
-            );
-          }
-          final photo = CommonsPhoto.values[index - 1];
-          return SelectableText('${photo.file}\n${photo.credit}');
-        },
+      appBar: AppBar(title: Text(context.tr('Photo credits'))),
+      body: PageFrame(
+        child: ListView.separated(
+          padding: AppLayout.pagePadding,
+          itemCount: CommonsPhoto.values.length + 1,
+          separatorBuilder: (context, index) => const Divider(height: 24),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return const Align(
+                alignment: Alignment.centerLeft,
+                child: RepDbCredit(),
+              );
+            }
+            final photo = CommonsPhoto.values[index - 1];
+            return SelectableText('${photo.file}\n${photo.credit}');
+          },
+        ),
       ),
     );
   }

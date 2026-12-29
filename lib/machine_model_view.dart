@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'app_strings.dart';
+import 'app_theme.dart';
 import 'machine_media.dart';
 import 'machine_model_cache.dart';
 
@@ -130,7 +132,7 @@ class _MachineModelViewState extends State<MachineModelView> {
     final colors = Theme.of(context).colorScheme;
     return ModelViewer(
       src: file,
-      alt: 'Interactive 3D machine model',
+      alt: context.tr('Interactive 3D machine model'),
       loading: Loading.eager,
       backgroundColor: widget.backgroundColor,
       ar: ar,
@@ -163,8 +165,13 @@ class _MachineModelViewState extends State<MachineModelView> {
           color: ${_cssColor(colors.onSurface)};
           border: 1px solid ${_cssColor(colors.outline)};
           padding: 6px 10px;
-          border-radius: 12px;
-          font: 14px system-ui, sans-serif;
+          border-radius: ${AppLayout.radius}px;
+          max-width: min(15rem, 65vw);
+          font: ${MediaQuery.textScalerOf(context).scale(14)}px system-ui, sans-serif;
+        }
+        .hotspot summary:focus-visible, #ar-action:focus-visible {
+          outline: 2px solid ${_cssColor(colors.primary)};
+          outline-offset: 2px;
         }
         .hotspot:not([data-visible]) { visibility: hidden; }
         .hotspot summary { cursor: pointer; }
@@ -181,14 +188,17 @@ class _MachineModelViewState extends State<MachineModelView> {
     final html = StringBuffer();
     if (ar) {
       html.write(
-        '<button id="ar-action" slot="ar-button">View in your space</button>',
+        '<button id="ar-action" slot="ar-button">'
+        '${htmlEscape.convert(context.tr('View in your space'))}</button>',
       );
     }
     for (final (index, spot) in widget.hotspots.indexed) {
       final position = htmlEscape.convert(spot.position);
       final normal = htmlEscape.convert(spot.normal);
-      final label = htmlEscape.convert(spot.label);
-      final detail = htmlEscape.convert(spot.description ?? spot.label);
+      final label = htmlEscape.convert(context.tr(spot.label));
+      final detail = htmlEscape.convert(
+        context.tr(spot.description ?? spot.label),
+      );
       html.write(
         '<details class="hotspot" slot="hotspot-$index" '
         'data-position="$position" data-normal="$normal">'

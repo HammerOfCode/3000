@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Set &amp; Station</string>
+    <color name="station_icon_background">#BEDAF4</color>
+    <color name="station_icon_ink">#142F47</color>
+</resources>
