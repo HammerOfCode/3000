@@ -10,11 +10,59 @@ abstract final class AppLayout {
   static const pagePadding = EdgeInsets.fromLTRB(gutter, 20, gutter, section);
 }
 
-// The transparent equipment drawings use dark ink in both themes.
-const equipmentImageSurface = Color(0xffedf0f4);
+// The transparent equipment drawings use dark ink across appearances.
+const equipmentImageSurface = Color(0xfff1f2f0);
+const onEquipmentImageSurface = Color(0xff34403f);
 
 const powderBlue = Color(0xffbedaf4);
 const onPowderBlue = Color(0xff142f47);
+
+enum AppAppearance {
+  logoBlue('Powder blue', (
+    canvas: Color(0xfff2f8fc),
+    tint: powderBlue,
+    accent: Color(0xff315b80),
+  )),
+  rose('Rose', (
+    canvas: Color(0xfffff4f7),
+    tint: Color(0xfff5cbd7),
+    accent: Color(0xff83384f),
+  )),
+  peach('Peach', (
+    canvas: Color(0xfffff6f0),
+    tint: Color(0xffffd5bc),
+    accent: Color(0xff864221),
+  )),
+  lemon('Lemon', (
+    canvas: Color(0xfffffbec),
+    tint: Color(0xfff8ebb0),
+    accent: Color(0xff71580f),
+  )),
+  mint('Mint', (
+    canvas: Color(0xfff2faf5),
+    tint: Color(0xffc9ead9),
+    accent: Color(0xff285c46),
+  )),
+  lavender('Lavender', (
+    canvas: Color(0xfff8f4fd),
+    tint: Color(0xffded1f3),
+    accent: Color(0xff624682),
+  )),
+  light('Light'),
+  dark('Dark'),
+  system('Use device setting');
+
+  const AppAppearance(this.label, [this.palette]);
+
+  final String label;
+  final ({Color canvas, Color accent, Color tint})? palette;
+
+  ThemeMode get themeMode => switch (this) {
+    dark => ThemeMode.dark,
+    system => ThemeMode.system,
+    _ => ThemeMode.light,
+  };
+}
 
 const _light = ColorScheme.light(
   primary: Color(0xff315b80),
@@ -64,8 +112,30 @@ const _dark = ColorScheme.dark(
   onErrorContainer: Color(0xffffdadb),
 );
 
-ThemeData buildAppTheme(Brightness brightness) {
-  final colors = brightness == Brightness.light ? _light : _dark;
+ThemeData buildAppTheme(
+  Brightness brightness, {
+  AppAppearance appearance = AppAppearance.light,
+}) {
+  final colors = switch ((brightness, appearance.palette)) {
+    (Brightness.dark, _) => _dark,
+    (_, final palette?) => _light.copyWith(
+      primary: palette.accent,
+      primaryContainer: palette.tint,
+      onPrimaryContainer: palette.accent,
+      secondary: palette.accent,
+      secondaryContainer: palette.tint,
+      onSecondaryContainer: palette.accent,
+      inversePrimary: palette.tint,
+      surface: palette.canvas,
+      surfaceContainerLow: Color.lerp(Colors.white, palette.tint, .3),
+      surfaceContainer: Color.lerp(Colors.white, palette.tint, .48),
+      surfaceContainerHigh: Color.lerp(Colors.white, palette.tint, .63),
+      surfaceContainerHighest: Color.lerp(Colors.white, palette.tint, .78),
+      surfaceTint: palette.accent,
+      outlineVariant: Color.lerp(palette.canvas, palette.accent, .26),
+    ),
+    _ => _light,
+  };
   const corners = BorderRadius.all(Radius.circular(AppLayout.radius));
   const shape = RoundedRectangleBorder(borderRadius: corners);
   final base = ThemeData(colorScheme: colors, useMaterial3: true);
@@ -214,21 +284,18 @@ ThemeData buildAppTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: button.copyWith(
         backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled) ? null : powderBlue,
+          (states) =>
+              states.contains(WidgetState.disabled) ? null : colors.primary,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) =>
-              states.contains(WidgetState.disabled) ? null : onPowderBlue,
+              states.contains(WidgetState.disabled) ? null : colors.onPrimary,
         ),
-        side: WidgetStateBorderSide.resolveWith((states) {
-          if (states.contains(WidgetState.disabled)) return BorderSide.none;
-          if (states.contains(WidgetState.focused)) {
-            return const BorderSide(width: 2, color: onPowderBlue);
-          }
-          return brightness == Brightness.light
-              ? BorderSide(color: colors.primary)
-              : BorderSide.none;
-        }),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? BorderSide(color: colors.onPrimary, width: 2)
+              : BorderSide.none,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(

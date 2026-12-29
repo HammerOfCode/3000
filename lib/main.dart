@@ -28,10 +28,10 @@ class GymReadyApp extends StatefulWidget {
 
 class _GymReadyAppState extends State<GymReadyApp> {
   late final _appearance = ValueNotifier(
-    ThemeMode.values.asNameMap()[widget.preferences.getString(
+    AppAppearance.values.asNameMap()[widget.preferences.getString(
           _appearanceKey,
         )] ??
-        ThemeMode.dark,
+        AppAppearance.logoBlue,
   );
   final _lightTheme = buildAppTheme(Brightness.light);
   final _darkTheme = buildAppTheme(Brightness.dark);
@@ -43,15 +43,17 @@ class _GymReadyAppState extends State<GymReadyApp> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+  Widget build(BuildContext context) => ValueListenableBuilder<AppAppearance>(
     valueListenable: _appearance,
     child: _LoginPage(preferences: widget.preferences, appearance: _appearance),
-    builder: (context, mode, home) => MaterialApp(
+    builder: (context, appearance, home) => MaterialApp(
       title: _appName,
       debugShowCheckedModeBanner: false,
-      theme: _lightTheme,
+      theme: appearance.palette == null
+          ? _lightTheme
+          : buildAppTheme(Brightness.light, appearance: appearance),
       darkTheme: _darkTheme,
-      themeMode: mode,
+      themeMode: appearance.themeMode,
       scrollBehavior: const AppScrollBehavior(),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('en'), Locale('ko')],
@@ -70,13 +72,16 @@ class _Wordmark extends StatelessWidget {
     final theme = Theme.of(context);
     final enlarged = MediaQuery.textScalerOf(context).scale(22) > 32;
     final markSize = large ? 60.0 : 28.0;
-    final mark = ClipRRect(
-      borderRadius: BorderRadius.circular(large ? 12 : AppLayout.radius),
-      child: Image.asset(
-        'assets/brand/station_mark.png',
-        width: markSize,
-        height: markSize,
-        excludeFromSemantics: true,
+    final colors = theme.colorScheme;
+    final mark = DecoratedBox(
+      key: const ValueKey('station-mark'),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer,
+        borderRadius: BorderRadius.circular(large ? 12 : AppLayout.radius),
+      ),
+      child: CustomPaint(
+        size: Size.square(markSize),
+        painter: _StationMarkPainter(colors.onPrimaryContainer),
       ),
     );
     final style = switch ((large, enlarged)) {
@@ -110,10 +115,49 @@ class _Wordmark extends StatelessWidget {
   }
 }
 
+class _StationMarkPainter extends CustomPainter {
+  const _StationMarkPainter(this.color);
+
+  final Color color;
+
+  // Match the launcher mark's path, with the tighter crop of the wordmark.
+  static final _path = Path()
+    ..moveTo(76, 28)
+    ..lineTo(45, 28)
+    ..lineTo(30, 42)
+    ..lineTo(30, 52)
+    ..lineTo(42, 63)
+    ..lineTo(64, 63)
+    ..lineTo(64, 68)
+    ..lineTo(30, 68)
+    ..lineTo(30, 80)
+    ..lineTo(63, 80)
+    ..lineTo(78, 66)
+    ..lineTo(78, 55)
+    ..lineTo(66, 45)
+    ..lineTo(44, 45)
+    ..lineTo(44, 40)
+    ..lineTo(76, 40)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.shortestSide / 74);
+    canvas.translate(-17, -17);
+    canvas.drawPath(_path, Paint()..color = color);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _StationMarkPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
 class _LoginPage extends StatefulWidget {
   const _LoginPage({required this.preferences, required this.appearance});
   final SharedPreferences preferences;
-  final ValueNotifier<ThemeMode> appearance;
+  final ValueNotifier<AppAppearance> appearance;
 
   @override
   State<_LoginPage> createState() => _LoginPageState();
@@ -224,7 +268,7 @@ class _LoginPageState extends State<_LoginPage> {
 class _GymHome extends StatefulWidget {
   const _GymHome({required this.preferences, required this.appearance});
   final SharedPreferences preferences;
-  final ValueNotifier<ThemeMode> appearance;
+  final ValueNotifier<AppAppearance> appearance;
 
   @override
   State<_GymHome> createState() => _GymHomeState();
@@ -255,24 +299,34 @@ class _GymHomeState extends State<_GymHome> {
     _choosingAppearance = true;
     final current = widget.appearance.value;
     try {
-      final selected = await showDialog<ThemeMode>(
+      final selected = await showDialog<AppAppearance>(
         context: context,
         builder: (context) => SimpleDialog(
           title: Text(context.tr('Appearance')),
           children: [
-            for (final (mode, label) in const [
-              (ThemeMode.dark, 'Dark'),
-              (ThemeMode.light, 'Light'),
-              (ThemeMode.system, 'Use device setting'),
-            ])
+            for (final appearance in AppAppearance.values)
               SimpleDialogOption(
-                onPressed: () => Navigator.of(context).pop(mode),
+                onPressed: () => Navigator.of(context).pop(appearance),
                 child: Semantics(
-                  selected: current == mode,
+                  selected: current == appearance,
                   child: Row(
                     children: [
-                      Expanded(child: Text(context.tr(label))),
-                      if (current == mode) const Icon(Icons.check),
+                      if (appearance.palette case final palette?) ...[
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: palette.tint,
+                            border: Border.all(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(child: Text(context.tr(appearance.label))),
+                      if (current == appearance) const Icon(Icons.check),
                     ],
                   ),
                 ),
@@ -301,6 +355,18 @@ class _GymHomeState extends State<_GymHome> {
           context.tr('Could not save your appearance setting. Try again.'),
         ),
       ),
+    );
+  }
+
+  void _logOut() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => _LoginPage(
+          preferences: widget.preferences,
+          appearance: widget.appearance,
+        ),
+      ),
+      (_) => false,
     );
   }
 
@@ -385,6 +451,12 @@ class _GymHomeState extends State<_GymHome> {
                   Navigator.of(context).pop();
                   _chooseAppearance();
                 },
+              ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.logout),
+                title: Text(context.tr('Log out')),
+                onTap: _logOut,
               ),
             ],
           ),

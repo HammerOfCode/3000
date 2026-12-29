@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_strings.dart';
 import 'app_theme.dart';
+import 'gym_membership.dart';
 
 class WeeklyPlannerPage extends StatefulWidget {
   const WeeklyPlannerPage({super.key, required this.preferences, this.today});
@@ -53,11 +54,18 @@ class _GymDay {
 }
 
 class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
+  static const _dailyVisitLimit = 2;
+  static const _membershipKey = 'planner.membership.v1';
+
   final _records = <String, _GymDay>{};
   late DateTime _selected = _today;
   late DateTime _month = _firstOfMonth(_selected);
+  late GymMembership? _membership = GymMembership.decode(
+    widget.preferences.getString(_membershipKey),
+  );
   DateTime get _today => _moveDays(widget.today ?? DateTime.now(), 0);
   bool _saving = false;
+  bool _editingMembership = false;
 
   String _storageKey(DateTime date) => 'planner.day.v1.${_dateKey(date)}';
 
@@ -70,22 +78,7 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     if (_saving) return;
     final date = _selected;
     setState(() => _saving = true);
-    var saved = false;
-    try {
-      saved = await widget.preferences.setString(
-        _storageKey(date),
-        next.encode(),
-      );
-    } on Exception {
-      // Keep the displayed record until the write succeeds.
-    }
-    if (!saved) {
-      try {
-        await widget.preferences.reload();
-      } on Exception {
-        // The last displayed record is still available on this page.
-      }
-    }
+    final saved = await _writeRecord(_storageKey(date), next.encode());
     if (!mounted) return;
     setState(() {
       _saving = false;
@@ -98,6 +91,20 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
         ),
       );
     }
+  }
+
+  Future<bool> _writeRecord(String key, String value) async {
+    try {
+      if (await widget.preferences.setString(key, value)) return true;
+    } on Exception {
+      // Refresh the cache after a failed write.
+    }
+    try {
+      await widget.preferences.reload();
+    } on Exception {
+      // Keep the last displayed record if the cache cannot be refreshed.
+    }
+    return false;
   }
 
   void _showDate(DateTime date) => setState(() {
@@ -120,6 +127,53 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     if (mounted && picked != null) _showDate(picked);
   }
 
+  Future<void> _editMembership() async {
+    if (_editingMembership) return;
+    _editingMembership = true;
+    try {
+      final membership = await showDialog<GymMembership>(
+        context: context,
+        builder: (_) =>
+            MembershipDialog(today: _today, membership: _membership),
+      );
+      if (!mounted || membership == null) return;
+      final saved = await _writeRecord(_membershipKey, membership.encode());
+      if (!mounted) return;
+      if (saved) {
+        setState(() => _membership = membership);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('Could not save membership. Try again.')),
+          ),
+        );
+      }
+    } finally {
+      _editingMembership = false;
+    }
+  }
+
+  String _membershipStatus(
+    GymMembership membership,
+    DateTime today,
+    MaterialLocalizations dates,
+  ) {
+    if (today.isBefore(membership.start)) {
+      return context.tr('Starts {date}', {
+        'date': dates.formatShortDate(membership.start),
+      });
+    }
+    final remaining = membership.daysUntilEnd(today);
+    return switch (remaining) {
+      < 0 => context.tr('Expired'),
+      0 => context.tr('Ends today'),
+      1 => context.tr('1 day left'),
+      _ => context.tr('{count} days left', {
+        'count': dates.formatDecimal(remaining),
+      }),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -134,6 +188,9 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     }
     final selected = _record(_selected);
     final futureDay = _selected.isAfter(today);
+    final atVisitLimit = selected.visits >= _dailyVisitLimit;
+    final membership = _membership;
+    final expiry = membership?.end;
 
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Week planner'))),
@@ -164,6 +221,27 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
               ],
             ),
             const SizedBox(height: AppLayout.gap),
+            const Divider(),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.card_membership_outlined),
+              title: Text(
+                context.tr(
+                  membership == null ? 'Add membership' : 'Membership',
+                ),
+              ),
+              subtitle: membership == null
+                  ? null
+                  : Text(
+                      '${context.tr('Ends {date}', {'date': dates.formatShortDate(membership.end)})}\n'
+                      '${_membershipStatus(membership, today, dates)}',
+                    ),
+              isThreeLine: membership != null,
+              trailing: Icon(
+                membership == null ? Icons.add : Icons.chevron_right,
+              ),
+              onTap: _editMembership,
+            ),
             const Divider(),
             Row(
               children: [
@@ -213,9 +291,12 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                   week = _moveDays(week, DateTime.daysPerWeek)
                 )
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       for (var day = 0; day < DateTime.daysPerWeek; day++)
-                        Expanded(child: _calendarDay(_moveDays(week, day))),
+                        Expanded(
+                          child: _calendarDay(_moveDays(week, day), expiry),
+                        ),
                     ],
                   ),
               ],
@@ -234,6 +315,8 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                       dates.formatFullDate(_selected),
                       style: theme.textTheme.titleMedium,
                     ),
+                    if (_selected == expiry)
+                      Text(context.tr('Membership ends on this date.')),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(context.tr('Plan gym day')),
@@ -269,13 +352,13 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                           icon: const Icon(Icons.remove),
                         ),
                         Text(
-                          '${selected.visits}',
+                          dates.formatDecimal(selected.visits),
                           style: theme.textTheme.titleLarge,
                         ),
                         const SizedBox(width: 8),
                         IconButton.filledTonal(
                           tooltip: context.tr('Log a visit'),
-                          onPressed: _saving || futureDay
+                          onPressed: _saving || futureDay || atVisitLimit
                               ? null
                               : () => _save(
                                   _GymDay(
@@ -288,7 +371,9 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                       ],
                     ),
                     if (futureDay)
-                      Text(context.tr('Log visits on or after this date.')),
+                      Text(context.tr('Log visits on or after this date.'))
+                    else if (atVisitLimit)
+                      Text(context.tr('Daily visit limit reached.')),
                   ],
                 ),
               ),
@@ -299,12 +384,13 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     );
   }
 
-  Widget _calendarDay(DateTime date) {
+  Widget _calendarDay(DateTime date, DateTime? expiry) {
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final record = _record(date);
     final selected = date == _selected;
     final inMonth = date.month == _month.month;
+    final isExpiry = date == expiry;
     final colors = theme.colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppLayout.radius),
@@ -316,9 +402,14 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
       key: ValueKey(_dateKey(date)),
       button: true,
       selected: selected,
-      label:
-          '${dates.formatFullDate(date)}${record.planned ? ', ${context.tr('planned gym day')}' : ''}, '
-          '${context.tr(record.visits == 1 ? '{count} visit' : '{count} visits', {'count': dates.formatDecimal(record.visits)})}',
+      label: [
+        dates.formatFullDate(date),
+        if (record.planned) context.tr('planned gym day'),
+        if (isExpiry) context.tr('Membership ends on this date.'),
+        context.tr(record.visits == 1 ? '{count} visit' : '{count} visits', {
+          'count': dates.formatDecimal(record.visits),
+        }),
+      ].join(', '),
       child: Material(
         shape: shape,
         color: selected ? colors.primaryContainer : Colors.transparent,
@@ -352,6 +443,12 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                       children: [
                         if (record.planned)
                           const Icon(Icons.event_available, size: 13),
+                        if (isExpiry)
+                          Icon(
+                            Icons.flag_outlined,
+                            size: 13,
+                            color: colors.primary,
+                          ),
                         if (record.visits > 0)
                           FittedBox(
                             fit: BoxFit.scaleDown,

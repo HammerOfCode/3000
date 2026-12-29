@@ -45,6 +45,39 @@ void main() {
     expect(find.text('Smith machine'), findsOneWidget);
   });
 
+  testWidgets('the seated leg curl has a catalog and detail image', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EquipmentPage(
+            available: const {},
+            named: const [],
+            onChanged: null,
+            onNamedChanged: null,
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'seated leg curl');
+    await tester.pumpAndSettle();
+    final preview = find.byTooltip('View Seated leg curl machine details');
+    expect(
+      find.descendant(of: preview, matching: find.byType(Image)),
+      findsOneWidget,
+    );
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(MachineViewer360),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the model takes precedence over a spin sequence', (
     tester,
   ) async {

@@ -53,10 +53,12 @@ void main() {
     await tester.enterText(search, 'hack squat');
     await tester.pumpAndSettle();
     expect(hackSquat, findsOneWidget);
-    expect(
-      find.descendant(of: hackSquat, matching: find.byType(Image)),
-      findsOneWidget,
+    final preview = find.descendant(
+      of: find.byTooltip('View Hack squat machine details'),
+      matching: find.byType(Image),
     );
+    expect(preview, findsOneWidget);
+    expect(tester.getSize(preview).shortestSide, greaterThanOrEqualTo(75));
     expect(find.text('Dumbbells'), findsNothing);
     await tester.ensureVisible(hackSquat);
     await tester.tap(hackSquat);
@@ -231,21 +233,12 @@ void main() {
     expect(find.text('31'), findsOneWidget);
   });
 
-  testWidgets('profile estimates muscle mass and restores the selected team', (
+  testWidgets('profile estimates muscle mass and restores measurements', (
     tester,
   ) async {
     final prefs = await preferences();
     await signIn(tester, prefs);
-    expect(find.text('Profile photo'), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNWidgets(5));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Mint'));
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Mint'))
-          .selected,
-      isTrue,
-    );
+    expect(find.text('Profile icon'), findsOneWidget);
 
     final height = find.widgetWithText(TextFormField, 'Height (cm)');
     final weight = find.widgetWithText(TextFormField, 'Weight (kg)');
@@ -281,13 +274,35 @@ void main() {
     await signIn(tester, prefs);
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Mint'))
-          .selected,
-      isTrue,
-    );
     expect(find.text('31–33 kg'), findsOneWidget);
+  });
+
+  testWidgets('emoji and optional mood save without profile measurements', (
+    tester,
+  ) async {
+    final prefs = await preferences();
+    await signIn(tester, prefs);
+
+    await tester.tap(find.text('Change emoji'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fox'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set mood'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Focused'));
+    await tester.pumpAndSettle();
+    expect(find.text('🦊'), findsOneWidget);
+    expect(find.text('Mood · Focused'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await signIn(tester, prefs);
+    expect(find.text('🦊'), findsOneWidget);
+    await tester.tap(find.text('Mood · Focused'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No mood'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set mood'), findsOneWidget);
+    expect(find.text('🦊'), findsOneWidget);
   });
 
   testWidgets('profile reads a previously saved manual muscle measurement', (
@@ -313,11 +328,52 @@ void main() {
     await tester.tap(find.text('Equipment'));
     await tester.pumpAndSettle();
     final dumbbells = find.widgetWithText(CheckboxListTile, 'Dumbbells');
+    final preview = find.descendant(
+      of: find.byTooltip('View Dumbbells details'),
+      matching: find.byType(Image),
+    );
+    expect(preview, findsOneWidget);
+    expect(tester.getSize(preview).shortestSide, greaterThanOrEqualTo(75));
     expect(tester.widget<CheckboxListTile>(dumbbells).value, isFalse);
     await tester.tap(dumbbells);
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(dumbbells).value, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
+    await signIn(tester, prefs);
+    await tester.tap(find.text('Equipment'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(dumbbells).value, isTrue);
+  });
+
+  testWidgets('logging out clears the session and keeps saved equipment', (
+    tester,
+  ) async {
+    final prefs = await preferences();
+    await signIn(tester, prefs);
+    await tester.tap(find.text('Equipment'));
+    await tester.pumpAndSettle();
+    final dumbbells = find.widgetWithText(CheckboxListTile, 'Dumbbells');
+    await tester.ensureVisible(dumbbells);
+    await tester.tap(dumbbells);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(
+      tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+      isFalse,
+    );
+    expect(
+      tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .map((field) => field.controller.text),
+      everyElement(isEmpty),
+    );
+
     await signIn(tester, prefs);
     await tester.tap(find.text('Equipment'));
     await tester.pumpAndSettle();

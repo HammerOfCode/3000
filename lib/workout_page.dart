@@ -159,7 +159,8 @@ class _WorkoutPageState extends State<WorkoutPage> {
   List<Exercise> _alternatives(RoutineItem item) => item.movement.options
       .where(
         (option) =>
-            option != item.exercise && option.isAvailable(widget.available),
+            option.isAvailable(widget.available) &&
+            !_routine.any((entry) => entry.exercise.name == option.name),
       )
       .toList();
 
@@ -341,9 +342,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
         Wrap(
           spacing: 8,
           children: [
-            for (final minutes in [15, 25, 40])
+            for (final minutes in routineTimeLimits)
               ChoiceChip(
-                label: Text(context.tr('{minutes} min', {'minutes': minutes})),
+                label: Text(switch (minutes) {
+                  60 => context.tr('1 hour'),
+                  120 => context.tr('2 hours'),
+                  _ => context.tr('{minutes} min', {'minutes': minutes}),
+                }),
                 selected: _minutes == minutes,
                 onSelected: (selected) {
                   if (selected) _update(() => _minutes = minutes);
@@ -417,10 +422,24 @@ class _WorkoutPageState extends State<WorkoutPage> {
               {
                 'count': _routine.length,
                 'sets': sets,
-                'rest': _experience.restSeconds,
+                'rest': restBetweenSets(_minutes, _experience),
               },
             ),
           ),
+          if (_minutes >= 60)
+            Text(
+              context.tr('Estimated workout time: {minutes} min', {
+                'minutes':
+                    (_routine.length *
+                            secondsPerExercise(
+                              _minutes,
+                              _experience,
+                              areaCount: areaCount,
+                            ) /
+                            60)
+                        .round(),
+              }),
+            ),
           const SizedBox(height: 12),
           for (final (index, item) in _routine.indexed) ...[
             const Divider(),

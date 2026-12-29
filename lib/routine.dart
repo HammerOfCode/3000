@@ -15,6 +15,7 @@ enum BodyArea {
 
 const minTargetAreas = 2;
 const maxTargetAreas = 4;
+const routineTimeLimits = [15, 25, 40, 60, 120];
 const fullBodyAreas = {
   BodyArea.legs,
   BodyArea.chest,
@@ -140,7 +141,11 @@ const movements = [
       equipment: {Equipment.legCurl},
       photo: CommonsPhoto.lyingLegCurl,
     ),
-    Exercise('Seated leg curl', equipment: {Equipment.seatedLegCurl}),
+    Exercise(
+      'Seated leg curl',
+      equipment: {Equipment.seatedLegCurl},
+      photo: CommonsPhoto.seatedLegCurl,
+    ),
     Exercise('Floor glute bridge'),
     Exercise('Bodyweight good morning'),
   ]),
@@ -214,11 +219,27 @@ List<RoutineItem> buildRoutine({
   if (areas.length < minTargetAreas || areas.length > maxTargetAreas) {
     throw ArgumentError.value(areas, 'areas', 'Select 2 to 4 target areas.');
   }
-  final sets = setsPerExercise(minutes, experience, areaCount: areas.length);
-  final secondsPerExercise = sets * (45 + experience.restSeconds);
-  final count = (minutes * 60) ~/ secondsPerExercise;
-  return movements
-      .where((movement) => areas.contains(movement.area))
+  final count =
+      (minutes * 60) ~/
+      secondsPerExercise(minutes, experience, areaCount: areas.length);
+  final matching = movements.where((movement) => areas.contains(movement.area));
+  if (minutes >= 60) {
+    final options = [
+      for (final movement in matching)
+        [
+          for (final exercise in movement.options)
+            if (exercise.isAvailable(available))
+              RoutineItem(movement, exercise),
+        ],
+    ];
+    // Cover each movement once before adding a different exercise for it.
+    return [
+      for (var round = 0; options.any((items) => round < items.length); round++)
+        for (final items in options)
+          if (round < items.length) items[round],
+    ].take(count).toList();
+  }
+  return matching
       .take(count)
       .map(
         (movement) => RoutineItem(
@@ -230,6 +251,22 @@ List<RoutineItem> buildRoutine({
       )
       .toList();
 }
+
+int restBetweenSets(int minutes, Experience experience) =>
+    experience.restSeconds +
+    switch (minutes) {
+      >= 120 => 45,
+      >= 60 => 15,
+      _ => 0,
+    };
+
+int secondsPerExercise(
+  int minutes,
+  Experience experience, {
+  required int areaCount,
+}) =>
+    setsPerExercise(minutes, experience, areaCount: areaCount) *
+    (45 + restBetweenSets(minutes, experience));
 
 int setsPerExercise(
   int minutes,

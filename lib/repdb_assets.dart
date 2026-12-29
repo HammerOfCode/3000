@@ -1,5 +1,6 @@
 const repDbRevision = 'f0347a22f309cfef33139a273f2391b69e0254a5';
 const repDbCredit = 'Exercise data by RepDB (repdb.co)';
+const repDbSeatedLegCurlPose = 'seated-leg-curl-peak';
 
 const repDbEquipmentImages = {
   'dumbbells': 'dumbbell',
@@ -44,7 +45,7 @@ const repDbExerciseImages = {
   'Dumbbell biceps curl': 'bicep-curl-peak',
   'Dumbbell Romanian deadlift': 'dumbbell-romanian-deadlift-peak',
   'Lying leg curl': 'leg-curl-peak',
-  'Seated leg curl': 'seated-leg-curl-peak',
+  'Seated leg curl': repDbSeatedLegCurlPose,
   'Floor glute bridge': 'glute-bridge-peak',
   'Pec deck fly': 'pec-deck-peak',
   'Incline push-up': 'incline-push-ups-peak',

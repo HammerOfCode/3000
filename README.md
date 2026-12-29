@@ -2,15 +2,15 @@
 
 <img src="assets/brand/station_mark.png" width="88" height="88" alt="Set &amp; Station app icon, an angular navy S on powder blue">
 
-Set & Station is an offline Flutter workout planner. Sign in with **user** for both the ID and password, enter your height and weight, and open **Equipment** to search the catalog and check off what your gym has. **My gym** shows your saved selections and custom equipment. Under **Workout**, choose two to four target areas, an experience level, and a time limit, then tap **Build routine**. **Full body** selects legs, chest, back, and core. Tap a photo to enlarge it or use the swap button to find an available replacement.
+Set & Station is an offline Flutter workout planner. Sign in with **user** for both the ID and password, enter your height and weight, and open **Equipment** to search the catalog and check off what your gym has. **My gym** shows your saved selections and custom equipment. Under **Workout**, choose two to four target areas, an experience level, and a time limit of 15, 25, or 40 minutes, 1 hour, or 2 hours. Tap **Build routine** to get a plan. **Full body** selects legs, chest, back, and core. Tap a photo to enlarge it or use the swap button to find an available replacement.
 
 The app can build bodyweight routines before you enter any equipment. Use **Add equipment** to save machines by name. Choose an exercise match to include that machine in recommendations, or keep it as an inventory entry.
 
-In **Profile**, use **Add photo** to choose a picture from your library, pick a pastel team, and tap **Save profile** to remember your team and measurements. Height and weight show a rough adult skeletal muscle mass range. Adding age and sex narrows that range, and you can enter a body composition reading in the measured field. The estimate uses a study model for ages 20–81 and BMI below 30. Your profile, photo, and equipment are saved on the device. [Skeletal muscle mass study](https://pubmed.ncbi.nlm.nih.gov/10966902/)
+In **Profile**, choose an emoji for your icon and optionally set a mood. These choices save automatically. Use **Save profile** to keep your measurements. Height and weight show a rough adult skeletal muscle mass range. Adding age and sex narrows that range, and you can enter a body composition reading in the measured field. The estimate uses a study model for ages 20–81 and BMI below 30. Your profile and equipment are saved on the device. [Skeletal muscle mass study](https://pubmed.ncbi.nlm.nih.gov/10966902/)
 
-Open the three-line menu and choose **Week planner** to see the full month. Dates from neighboring months fill the first and last weeks where they overlap. Select any visible date to plan a gym day or log completed visits. Use the arrows to change months, tap the month heading to jump to a date, or tap **Today** to return. The visit total follows the selected date's week, and your records are saved on the device.
+Open the three-line menu and choose **Week planner** to see the full month. Dates from neighboring months fill the first and last weeks where they overlap. Select a date to plan a gym day or log up to two visits per day. Use the arrows to change months, tap the month heading to jump to a date, or tap **Today** to return. Choose **Add membership** to enter your start date and a term in months. The planner shows your expiry date and marks it on the calendar. Your records are saved on the device.
 
-Set & Station opens in dark mode by default. Choose **Appearance** in the three-line menu to switch to light mode or follow your device’s setting. English and Korean follow the system or app language setting. The palette and shared component styles are in `lib/app_theme.dart`.
+Set & Station uses the logo’s powder blue by default. Open **Appearance** in the three-line menu to choose a pastel background, switch to light or dark mode, or follow your device’s setting. English and Korean follow the system or app language setting. The palette and shared component styles are in `lib/app_theme.dart`.
 
 ### Optional AI workout choices
 
@@ -18,8 +18,10 @@ Set & Station opens in dark mode by default. Choose **Appearance** in the three-
 
 ## Screenshots
 
-| Sign-in | Workout builder | Week planner |
+| Membership tracker | Emoji picker | Mood picker |
 | --- | --- | --- |
+| <img src="docs/screenshots/set-and-station-membership.png" width="230" alt="Week planner with a demo membership end date, days remaining, and a flag on the expiry date"> | <img src="docs/screenshots/set-and-station-profile-emoji.png" width="230" alt="Profile emoji picker with seven choices and the fox selected"> | <img src="docs/screenshots/set-and-station-profile-mood.png" width="230" alt="Optional profile mood picker with Focused selected and a No mood option"> |
+| **Sign-in** | **Workout builder** | **Week planner** |
 | <img src="docs/screenshots/set-and-station-sign-in.png" width="230" alt="Set &amp; Station sign-in on Android with the powder-blue app icon and demo sign-in form"> | <img src="docs/screenshots/set-and-station-workout.png" width="230" alt="Set &amp; Station workout builder with target areas, experience, time limits, and the optional AI toggle"> | <img src="docs/screenshots/set-and-station-planner.png" width="230" alt="Week planner showing a full month with dates from the neighboring months"> |
 
 ## Run on Android
@@ -59,7 +61,7 @@ flutter analyze
 flutter test
 ```
 
-The tests cover mock sign-in, measurement validation and persistence, saved equipment, bodyweight fallback, equipment filtering, workout length, and exercise swaps. On Windows, running widget tests on the host requires the Visual Studio C++ toolchain to build the inference plugin's native code.
+The tests cover mock sign-in and logout, profile measurements and preferences, saved equipment, bodyweight fallback, equipment filtering, workout length, exercise swaps, visit limits, and membership expiry. On Windows, running widget tests on the host requires the Visual Studio C++ toolchain to build the inference plugin's native code.
 
 To run the AI toggle and fallback tests on Android, start the emulator or connect a phone and run `flutter test integration_test/routine_ai_device_test.dart -d emulator-5554 --no-uninstall`. The flag preserves the app's saved data. These tests use a simulated model response and require no model download. Use the device ID shown by `flutter devices`, then run the main app again with `flutter run`.
 

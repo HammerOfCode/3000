@@ -63,7 +63,13 @@ enum Equipment {
   pullUpBar('Pull-up bar', photo: CommonsPhoto.pullUpBar),
   hackSquat('Hack squat machine', photo: CommonsPhoto.hackSquat),
   legExtension('Leg extension machine', photo: CommonsPhoto.legExtension),
-  seatedLegCurl('Seated leg curl machine'),
+  seatedLegCurl(
+    'Seated leg curl machine',
+    photo: CommonsPhoto.seatedLegCurl,
+    media: MachineMedia(
+      posterUrl: 'assets/repdb/flat/$repDbSeatedLegCurlPose.webp',
+    ),
+  ),
   pecDeck(
     'Pec deck machine',
     aliases: ['chest fly', 'butterfly'],
@@ -247,56 +253,83 @@ class _EquipmentPageState extends State<EquipmentPage> {
   Widget _checkbox(Equipment item) {
     final change = widget.onChanged;
     final photo = item.photo;
-    final poster = item.posterUrl;
-    return Row(
-      children: [
-        Expanded(
-          child: RepDbImageChoice(
-            asset: poster,
-            builder: (context, bundledPoster) => CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(context.tr(item.label)),
-              secondary: bundledPoster != null
-                  ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: equipmentImageSurface,
-                        borderRadius: BorderRadius.circular(AppLayout.radius),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: Image.asset(
-                          bundledPoster,
-                          width: 44,
-                          height: 44,
-                          fit: BoxFit.contain,
-                          cacheWidth: 160,
-                          excludeFromSemantics: true,
+    final name = context.tr(item.label);
+    final previewWidth = MediaQuery.sizeOf(context).width < 380 ? 100.0 : 112.0;
+    final theme = Theme.of(context);
+    final fallback = photo == null
+        ? Icon(
+            item.group == EquipmentGroup.freeWeights
+                ? Icons.fitness_center_outlined
+                : Icons.fitness_center,
+            color: onEquipmentImageSurface,
+          )
+        : CommonsThumbnail(photo, size: 90);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Tooltip(
+            message: context.tr('View {name} details', {'name': name}),
+            child: Material(
+              color: equipmentImageSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppLayout.radius),
+                side: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MachineDetailPage(equipment: item),
+                  ),
+                ),
+                child: SizedBox(
+                  width: previewWidth,
+                  height: 96,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(5, 5, 2, 5),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: RepDbImageChoice(
+                            asset: item.posterUrl,
+                            builder: (context, bundledPoster) =>
+                                bundledPoster == null
+                                ? fallback
+                                : Image.asset(
+                                    bundledPoster,
+                                    fit: BoxFit.contain,
+                                    excludeFromSemantics: true,
+                                    errorBuilder: (_, _, _) => fallback,
+                                  ),
+                          ),
                         ),
-                      ),
-                    )
-                  : photo == null
-                  ? null
-                  : CommonsThumbnail(photo, size: 48),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: onEquipmentImageSurface,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.trailing,
+              title: Text(name, style: theme.textTheme.titleMedium),
               value: widget.available.contains(item),
               onChanged: change == null
                   ? null
                   : (checked) => change(item, checked!),
             ),
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.chevron_right),
-          tooltip: context.tr('View {name} details', {
-            'name': context.tr(item.label),
-          }),
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => MachineDetailPage(equipment: item),
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

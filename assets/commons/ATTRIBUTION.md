@@ -16,6 +16,7 @@ These offline app assets retain the license indicated for each source. Photos we
 | `hackSquat.jpg` | brett jordan · [David Jobson & Ziggy Chima; machine hack squat.jpg](https://commons.wikimedia.org/wiki/File:David_Jobson_%26_Ziggy_Chima%3B_machine_hack_squat.jpg) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |  |
 | `legExtension.jpg` | GeorgeStepanek · [LegExtensionMachineExercise.JPG](https://commons.wikimedia.org/wiki/File:LegExtensionMachineExercise.JPG) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |  |
 | `lyingLegCurl.jpg` | GeorgeStepanek · [LyingLegCurlMachineExercise.JPG](https://commons.wikimedia.org/wiki/File:LyingLegCurlMachineExercise.JPG) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |  |
+| `seatedLegCurl.png` | Everkinetic · [Seated-leg-curl-2.png](https://commons.wikimedia.org/wiki/File:Seated-leg-curl-2.png) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Original PNG |
 | `shoulderPress.jpg` | GeorgeStepanek · [ShoulderPressMachineExercise.JPG](https://commons.wikimedia.org/wiki/File:ShoulderPressMachineExercise.JPG) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |  |
 | `pecDeck.jpg` | SAgbley · [Chest Fly Machine.jpg](https://commons.wikimedia.org/wiki/File:Chest_Fly_Machine.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |  |
 | `pullUpBar.jpg` | SAgbley · [Pull up bar stand.jpg](https://commons.wikimedia.org/wiki/File:Pull_up_bar_stand.jpg) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |  |

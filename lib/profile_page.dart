@@ -5,20 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_strings.dart';
 import 'app_theme.dart';
-import 'profile_photo.dart';
+import 'profile_identity.dart';
 import 'skeletal_muscle_estimate.dart';
-
-enum _Team {
-  rose('Rose', Color(0xfff5cbd7)),
-  peach('Peach', Color(0xffffd5bc)),
-  lemon('Lemon', Color(0xfff8ebb0)),
-  mint('Mint', Color(0xffc9ead9)),
-  lavender('Lavender', Color(0xffded1f3));
-
-  const _Team(this.label, this.color);
-  final String label;
-  final Color color;
-}
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({
@@ -42,7 +30,6 @@ class _ProfilePageState extends State<ProfilePage> {
   final _muscle = TextEditingController();
   final _age = TextEditingController();
   MuscleModelSex? _sex;
-  _Team? _team;
   bool _saving = false;
 
   @override
@@ -57,9 +44,6 @@ class _ProfilePageState extends State<ProfilePage> {
     _age.text = values['age'] as String? ?? '';
     _sex = MuscleModelSex.values
         .where((sex) => sex.name == values['sex'])
-        .firstOrNull;
-    _team = _Team.values
-        .where((team) => team.name == values['team'])
         .firstOrNull;
   }
 
@@ -113,7 +97,6 @@ class _ProfilePageState extends State<ProfilePage> {
           'muscle': _muscle.text.trim(),
           'age': _age.text.trim(),
           'sex': _sex?.name,
-          'team': _team?.name,
         }),
       );
     } on Exception {
@@ -234,28 +217,7 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const ProfilePhoto(),
-            const SizedBox(height: AppLayout.gap),
-            Text(
-              context.tr('Choose your team'),
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final team in _Team.values)
-                  ChoiceChip(
-                    avatar: CircleAvatar(backgroundColor: team.color),
-                    label: Text(context.tr(team.label)),
-                    selected: team == _team,
-                    onSelected: _saving
-                        ? null
-                        : (selected) =>
-                              setState(() => _team = selected ? team : null),
-                  ),
-              ],
-            ),
+            ProfileIdentity(preferences: widget.preferences),
             const SizedBox(height: AppLayout.gap),
             const Divider(),
             const SizedBox(height: AppLayout.gap),

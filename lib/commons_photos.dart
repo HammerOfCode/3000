@@ -85,6 +85,12 @@ enum CommonsPhoto {
     'GeorgeStepanek',
     CommonsLicense.shareAlike30,
   ),
+  seatedLegCurl(
+    'Seated-leg-curl-2.png',
+    'Everkinetic',
+    CommonsLicense.shareAlike30,
+    extension: 'png',
+  ),
   shoulderPress(
     'ShoulderPressMachineExercise.JPG',
     'GeorgeStepanek',
@@ -105,6 +111,7 @@ enum CommonsPhoto {
     this.license, {
     this.authorUrl,
     this.stillFrame = false,
+    this.extension = 'jpg',
   });
 
   final String file;
@@ -112,8 +119,9 @@ enum CommonsPhoto {
   final CommonsLicense license;
   final String? authorUrl;
   final bool stillFrame;
+  final String extension;
 
-  String get assetPath => 'assets/commons/$name.jpg';
+  String get assetPath => 'assets/commons/$name.$extension';
 
   Uri get source => Uri.https(
     'commons.wikimedia.org',

@@ -16,8 +16,13 @@ double contrast(Color first, Color second) {
 
 void main() {
   test('theme text and control borders meet AA contrast targets', () {
-    for (final brightness in Brightness.values) {
-      final colors = buildAppTheme(brightness).colorScheme;
+    for (final theme in [
+      buildAppTheme(Brightness.dark),
+      for (final appearance in AppAppearance.values)
+        if (appearance.themeMode == ThemeMode.light)
+          buildAppTheme(Brightness.light, appearance: appearance),
+    ]) {
+      final colors = theme.colorScheme;
       for (final (foreground, background) in [
         (colors.onSurface, colors.surface),
         (colors.onSurface, colors.surfaceContainerLow),
@@ -26,6 +31,7 @@ void main() {
         (colors.primary, colors.surface),
         (colors.onPrimary, colors.primary),
         (colors.onPrimaryContainer, colors.primaryContainer),
+        (colors.onSecondaryContainer, colors.secondaryContainer),
         (colors.onSurface, colors.secondaryContainer),
         (colors.error, colors.surface),
       ]) {
@@ -37,6 +43,27 @@ void main() {
         greaterThanOrEqualTo(3),
       );
       expect(contrast(onPowderBlue, powderBlue), greaterThanOrEqualTo(4.5));
+      final action = theme.filledButtonTheme.style!;
+      expect(action.backgroundColor!.resolve({}), colors.primary);
+      expect(action.foregroundColor!.resolve({}), colors.onPrimary);
+      expect(theme.chipTheme.selectedColor, colors.primaryContainer);
+      expect(theme.navigationBarTheme.indicatorColor, colors.primaryContainer);
+    }
+
+    for (final appearance in AppAppearance.values) {
+      if (appearance.palette case final palette?) {
+        final colors = buildAppTheme(
+          Brightness.light,
+          appearance: appearance,
+        ).colorScheme;
+        expect(colors.surface, palette.canvas);
+        expect(colors.primary, palette.accent);
+        expect(colors.primaryContainer, palette.tint);
+        expect(
+          colors.surface.computeLuminance(),
+          greaterThan(colors.primaryContainer.computeLuminance()),
+        );
+      }
     }
   });
 
@@ -60,37 +87,57 @@ void main() {
     );
   });
 
-  testWidgets('appearance defaults to dark and saves the chosen mode', (
+  testWidgets('appearance defaults to powder blue and saves the chosen color', (
     tester,
   ) async {
     final platform = tester.platformDispatcher;
-    platform.platformBrightnessTestValue = Brightness.light;
+    platform.platformBrightnessTestValue = Brightness.dark;
     addTearDown(platform.clearPlatformBrightnessTestValue);
     final prefs = await preferences();
     await signIn(tester, prefs);
 
     Brightness brightness() =>
         Theme.of(tester.element(find.text('Set & Station'))).brightness;
+    ColorScheme colors() =>
+        Theme.of(tester.element(find.text('Set & Station'))).colorScheme;
+    Color? logoTile() {
+      final mark = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('station-mark')),
+      );
+      return (mark.decoration as BoxDecoration).color;
+    }
 
     Future<void> choose(String label) async {
       await tester.tap(find.byTooltip('Open navigation menu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(label));
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }
 
-    expect(brightness(), Brightness.dark);
-    await choose('Light');
+    expect(colors().surface, AppAppearance.logoBlue.palette!.canvas);
+    expect(logoTile(), powderBlue);
     expect(brightness(), Brightness.light);
+    await choose('Rose');
+    expect(colors().primary, AppAppearance.rose.palette!.accent);
+    expect(logoTile(), AppAppearance.rose.palette!.tint);
+    await choose('Mint');
+    expect(colors().surface, AppAppearance.mint.palette!.canvas);
     await tester.pumpWidget(const SizedBox.shrink());
     await signIn(tester, prefs);
+    expect(colors().surface, AppAppearance.mint.palette!.canvas);
+    expect(logoTile(), AppAppearance.mint.palette!.tint);
+    await choose('Dark');
+    expect(brightness(), Brightness.dark);
+    platform.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+    await choose('Use device setting');
     expect(brightness(), Brightness.light);
     platform.platformBrightnessTestValue = Brightness.dark;
     await tester.pumpAndSettle();
-    expect(brightness(), Brightness.light);
-    await choose('Use device setting');
     expect(brightness(), Brightness.dark);
   });
 
@@ -139,7 +186,9 @@ void main() {
     addTearDown(platform.clearLocalesTestValue);
     addTearDown(platform.clearPlatformBrightnessTestValue);
     addTearDown(platform.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(GymReadyApp(preferences: await preferences()));
+    final prefs = await preferences();
+    await prefs.setString('appearance.v1', 'dark');
+    await tester.pumpWidget(GymReadyApp(preferences: prefs));
     await tester.pumpAndSettle();
 
     final fields = find.byType(TextFormField);

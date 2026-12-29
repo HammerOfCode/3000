@@ -12,7 +12,7 @@ void main() {
     ];
     for (final areas in selections) {
       for (final level in Experience.values) {
-        for (final minutes in [15, 25, 40]) {
+        for (final minutes in routineTimeLimits) {
           final routine = buildRoutine(
             areas: areas,
             available: {},
@@ -85,6 +85,35 @@ void main() {
           setsPerExercise(minutes, experience, areaCount: 2),
       ];
       expect(volumes, [2, 3, 4]);
+    }
+  });
+
+  test('hour and two-hour plans add available exercises within budget', () {
+    for (final level in Experience.values) {
+      var lastLength = 0;
+      for (final minutes in [40, 60, 120]) {
+        final routine = buildRoutine(
+          areas: fullBodyAreas,
+          available: const {},
+          minutes: minutes,
+          experience: level,
+        );
+        expect(routine.length, greaterThan(lastLength));
+        lastLength = routine.length;
+        expect(
+          routine.map((item) => item.exercise.name).toSet(),
+          hasLength(lastLength),
+        );
+        expect(
+          lastLength *
+              secondsPerExercise(
+                minutes,
+                level,
+                areaCount: fullBodyAreas.length,
+              ),
+          lessThanOrEqualTo(minutes * 60),
+        );
+      }
     }
   });
 

@@ -100,6 +100,34 @@ void main() {
     }
   });
 
+  test('AI rejects reusing an exercise across long-workout slots', () async {
+    final extended = buildRoutine(
+      areas: {BodyArea.chest, BodyArea.back},
+      available: const {},
+      minutes: 120,
+      experience: Experience.beginner,
+    );
+    final routine = await chooseAiRoutine(
+      baseline: extended,
+      available: const {},
+      experience: Experience.beginner,
+      minutes: 120,
+      generate: (_) async =>
+          '{"choices":[${List.filled(extended.length, 1).join(',')}]}',
+    );
+    expect(routine, isNull);
+  });
+
+  testWidgets('the workout builder shows the hour options and an estimate', (
+    tester,
+  ) async {
+    await _openWorkout(tester, _TestAi());
+    expect(find.text('1 hour'), findsOneWidget);
+    await _tap(tester, '2 hours');
+    await _tap(tester, 'Build routine');
+    expect(find.textContaining('Estimated workout time'), findsOneWidget);
+  });
+
   testWidgets('the toggle selects the regular builder or Gemma', (
     tester,
   ) async {
