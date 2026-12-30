@@ -160,57 +160,117 @@ class _ProfileIdentityState extends State<ProfileIdentity> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Row(
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(AppLayout.radius);
+    final moodLabel = _mood == _Mood.none
+        ? context.tr('Set mood')
+        : context.tr('Mood · {mood}', {'mood': context.tr(_mood.label)});
+    final onMoodTap = _saving ? null : _chooseMood;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: 64,
-          height: 64,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primaryContainer,
-            borderRadius: BorderRadius.circular(AppLayout.radius),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              _avatar.emoji,
-              semanticsLabel: context.tr(_avatar.label),
-              style: const TextStyle(fontSize: 36),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              context.tr('Profile icon'),
+              style: theme.textTheme.titleMedium,
             ),
-          ),
+            TextButton(
+              onPressed: _saving ? null : _chooseAvatar,
+              child: Text(context.tr('Change emoji')),
+            ),
+          ],
         ),
-        const SizedBox(width: AppLayout.gap),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr('Profile icon'),
-                style: theme.textTheme.titleMedium,
-              ),
-              Wrap(
-                children: [
-                  TextButton(
-                    onPressed: _saving ? null : _chooseAvatar,
-                    child: Text(context.tr('Change emoji')),
-                  ),
-                  TextButton(
-                    onPressed: _saving ? null : _chooseMood,
-                    child: Text(
-                      _mood == _Mood.none
-                          ? context.tr('Set mood')
-                          : context.tr('Mood · {mood}', {
-                              'mood': context.tr(_mood.label),
-                            }),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Tooltip(
+              message: context.tr('Choose mood'),
+              child: Material(
+                color: colors.surfaceContainer,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onMoodTap,
+                  child: SizedBox.square(
+                    dimension: 64,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _avatar.emoji,
+                          semanticsLabel: context.tr(_avatar.label),
+                          style: const TextStyle(fontSize: 36),
+                        ),
+                      ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 4),
+            CustomPaint(
+              size: const Size(9, 14),
+              painter: _MoodBubbleTail(
+                color: colors.primaryContainer,
+                direction: Directionality.of(context),
+              ),
+            ),
+            Flexible(
+              child: Material(
+                color: colors.primaryContainer,
+                borderRadius: radius,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onMoodTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      child: Text(
+                        moodLabel,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
+}
+
+class _MoodBubbleTail extends CustomPainter {
+  const _MoodBubbleTail({required this.color, required this.direction});
+
+  final Color color;
+  final TextDirection direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pointsLeft = direction == TextDirection.ltr;
+    final tip = pointsLeft ? 0.0 : size.width;
+    final base = pointsLeft ? size.width : 0.0;
+    final tail = Path()
+      ..moveTo(tip, size.height / 2)
+      ..lineTo(base, 0)
+      ..lineTo(base, size.height)
+      ..close();
+    canvas.drawPath(tail, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MoodBubbleTail oldDelegate) =>
+      color != oldDelegate.color || direction != oldDelegate.direction;
 }

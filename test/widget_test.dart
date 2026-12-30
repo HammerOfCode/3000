@@ -32,6 +32,7 @@ Finder _buildRoutineButton() =>
 Future<void> _buildRoutine(WidgetTester tester) async {
   final button = _buildRoutineButton();
   await tester.scrollUntilVisible(button, 180, scrollable: _workoutScroll());
+  await tester.pumpAndSettle();
   await tester.tap(button);
   await tester.pumpAndSettle();
 }
@@ -277,7 +278,7 @@ void main() {
     expect(find.text('31–33 kg'), findsOneWidget);
   });
 
-  testWidgets('emoji and optional mood save without profile measurements', (
+  testWidgets('the emoji and mood bubble open the saved mood picker', (
     tester,
   ) async {
     final prefs = await preferences();
@@ -287,8 +288,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fox'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set mood'));
+    await tester.tap(find.text('🦊'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose mood'), findsOneWidget);
     await tester.tap(find.text('Focused'));
     await tester.pumpAndSettle();
     expect(find.text('🦊'), findsOneWidget);
@@ -299,6 +301,7 @@ void main() {
     expect(find.text('🦊'), findsOneWidget);
     await tester.tap(find.text('Mood · Focused'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose mood'), findsOneWidget);
     await tester.tap(find.text('No mood'));
     await tester.pumpAndSettle();
     expect(find.text('Set mood'), findsOneWidget);
@@ -380,14 +383,16 @@ void main() {
     expect(tester.widget<CheckboxListTile>(dumbbells).value, isTrue);
   });
 
-  testWidgets('chest workout can swap a dumbbell exercise for a floor option', (
+  testWidgets('a swapped exercise crossfades without moving the other rows', (
     tester,
   ) async {
     final prefs = await preferences();
-    tester.view.physicalSize = const Size(412, 880);
+    tester.view.physicalSize = const Size(375, 880);
     tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await signIn(tester, prefs);
     await tester.tap(find.text('Equipment'));
     await tester.pumpAndSettle();
@@ -400,14 +405,40 @@ void main() {
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     await _buildRoutine(tester);
-    expect(find.text('Dumbbell floor press'), findsOneWidget);
-    expect(find.text('Dumbbell bent-over row'), findsOneWidget);
-    await tester.tap(find.byTooltip('Swap Dumbbell floor press'));
+    final swapButton = find.byTooltip('Swap Dumbbell floor press');
+    await tester.ensureVisible(swapButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Knee push-up').last);
+    final outgoing = find.text('Dumbbell floor press');
+    final unchanged = find.text('Dumbbell bent-over row');
+    final newExercise = find.text('Knee push-up');
+    final otherRow = tester.element(unchanged);
+    final otherPosition = tester.getTopLeft(unchanged);
+    final position = tester.state<ScrollableState>(_workoutScroll()).position;
+    final offset = position.pixels;
+
+    await tester.tap(swapButton);
     await tester.pumpAndSettle();
-    expect(find.text('Dumbbell floor press'), findsNothing);
-    expect(find.text('Knee push-up'), findsOneWidget);
+    await tester.tap(newExercise);
+
+    final swapping = find.descendant(
+      of: find.ancestor(of: outgoing, matching: find.byType(AnimatedSwitcher)),
+      matching: newExercise,
+    );
+    for (var frame = 0; frame < 28 && swapping.evaluate().isEmpty; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(swapping, findsOneWidget);
+    expect(outgoing, findsOneWidget);
+    expect(outgoing.hitTestable(), findsNothing);
+    expect(tester.element(unchanged), same(otherRow));
+    expect(tester.getTopLeft(unchanged), otherPosition);
+    expect(position.pixels, offset);
+
+    await tester.pumpAndSettle();
+    expect(outgoing, findsNothing);
+    expect(newExercise, findsOneWidget);
+    expect(tester.getTopLeft(unchanged), otherPosition);
+    expect(position.pixels, offset);
   });
 
   testWidgets(

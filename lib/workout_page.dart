@@ -25,10 +25,16 @@ class WorkoutPage extends StatefulWidget {
   State<WorkoutPage> createState() => _WorkoutPageState();
 }
 
-class _WorkoutPageState extends State<WorkoutPage> {
+class _WorkoutPageState extends State<WorkoutPage>
+    with SingleTickerProviderStateMixin {
+  static const _revealDuration = Duration(milliseconds: 220);
+  static const _swapDuration = Duration(milliseconds: 180);
+  static const _exerciseImageSize = 56.0;
+
   final Set<BodyArea> _areas = {};
   Experience _experience = Experience.beginner;
   int _minutes = 25;
+  int? _preferredExerciseCount;
   List<RoutineItem> _routine = [];
   bool _useAi = false;
   bool? _modelReady;
@@ -37,7 +43,25 @@ class _WorkoutPageState extends State<WorkoutPage> {
   bool _buildingAi = false;
   int _routineVersion = 0;
   String? _routineStatus;
-  final _result = GlobalKey();
+  final _routineHeading = GlobalKey();
+  final _firstExercise = GlobalKey();
+  late final AnimationController _routineFade;
+
+  @override
+  void initState() {
+    super.initState();
+    _routineFade = AnimationController(
+      vsync: this,
+      duration: _revealDuration,
+      value: 1,
+    );
+  }
+
+  @override
+  void dispose() {
+    _routineFade.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant WorkoutPage oldWidget) {
@@ -95,13 +119,17 @@ class _WorkoutPageState extends State<WorkoutPage> {
     }
   }
 
+  List<RoutineItem> _buildBaseline({int? exerciseCount}) => buildRoutine(
+    areas: _areas,
+    available: widget.available,
+    minutes: _minutes,
+    experience: _experience,
+    exerciseCount: exerciseCount,
+  );
+
   Future<void> _buildRoutine() async {
-    final baseline = buildRoutine(
-      areas: _areas,
-      available: widget.available,
-      minutes: _minutes,
-      experience: _experience,
-    );
+    if (_useAi && _buildingAi) return;
+    final baseline = _buildBaseline(exerciseCount: _preferredExerciseCount);
     if (!_useAi || _modelReady != true) {
       _showRoutine(
         baseline,
@@ -137,20 +165,35 @@ class _WorkoutPageState extends State<WorkoutPage> {
       status: result == null
           ? 'Gemma could not finish. Used the regular builder.'
           : 'Exercise choices by Gemma',
+      fromAi: true,
     );
   }
 
-  void _showRoutine(List<RoutineItem> routine, {String? status}) {
+  void _showRoutine(
+    List<RoutineItem> routine, {
+    String? status,
+    bool fromAi = false,
+  }) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (fromAi && !reduceMotion) {
+      _routineFade.forward(from: 0);
+    } else {
+      _routineFade.value = 1;
+    }
     setState(() {
       _routine = routine;
       _routineStatus = status;
     });
+    final version = _routineVersion;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final resultContext = _result.currentContext;
-      if (resultContext != null) {
+      if (!mounted || version != _routineVersion) return;
+      final target = (fromAi ? _firstExercise : _routineHeading).currentContext;
+      if (target != null) {
         Scrollable.ensureVisible(
-          resultContext,
-          duration: const Duration(milliseconds: 220),
+          target,
+          alignment: fromAi ? .16 : 0,
+          duration: reduceMotion ? Duration.zero : _revealDuration,
+          curve: Curves.easeOut,
         );
       }
     });
@@ -166,36 +209,39 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   Future<void> _swap(int index, List<Exercise> alternatives) async {
     final item = _routine[index];
+    ModalRoute<Exercise>? sheet;
     final replacement = await showModalBottomSheet<Exercise>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppLayout.gap),
-              child: Text(
-                context.tr('Choose a replacement'),
-                style: Theme.of(context).textTheme.titleLarge,
+      builder: (context) {
+        sheet = ModalRoute.of<Exercise>(context);
+        return SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppLayout.gap),
+                child: Text(
+                  context.tr('Choose a replacement'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
-            ),
-            for (final option in alternatives)
-              ListTile(
-                title: Text(context.tr(option.name)),
-                subtitle: Text(_equipmentLabel(context, option)),
-                onTap: () => Navigator.pop(context, option),
-              ),
-          ],
-        ),
-      ),
+              for (final option in alternatives)
+                ListTile(
+                  title: Text(context.tr(option.name)),
+                  subtitle: Text(_equipmentLabel(context, option)),
+                  onTap: () => Navigator.pop(context, option),
+                ),
+            ],
+          ),
+        );
+      },
     );
-    if (!mounted ||
-        replacement == null ||
-        index >= _routine.length ||
-        _routine[index] != item) {
+    if (replacement == null) return;
+    await sheet?.completed;
+    if (!mounted || index >= _routine.length || _routine[index] != item) {
       return;
     }
     setState(() => _routine[index] = RoutineItem(item.movement, replacement));
@@ -208,13 +254,25 @@ class _WorkoutPageState extends State<WorkoutPage> {
 
   @override
   Widget build(BuildContext context) {
+    return CustomScrollView(
+      primary: false,
+      slivers: [
+        SliverPadding(
+          padding: _routine.isEmpty
+              ? AppLayout.pagePadding
+              : AppLayout.pagePadding.copyWith(bottom: 0),
+          sliver: _workoutOptions(context),
+        ),
+        if (_routine.isNotEmpty) _routineResults(context),
+      ],
+    );
+  }
+
+  Widget _workoutOptions(BuildContext context) {
     final theme = Theme.of(context);
     final areaCount = _areas.length;
-    final sets = setsPerExercise(_minutes, _experience, areaCount: areaCount);
     final equipmentCount = widget.available.length;
-    return ListView(
-      primary: false,
-      padding: AppLayout.pagePadding,
+    return SliverList.list(
       children: [
         Semantics(
           header: true,
@@ -356,6 +414,10 @@ class _WorkoutPageState extends State<WorkoutPage> {
               ),
           ],
         ),
+        if (areaCount >= minTargetAreas) ...[
+          const SizedBox(height: 12),
+          _exerciseCountPicker(context),
+        ],
         const SizedBox(height: AppLayout.gap),
         const Divider(),
         const SizedBox(height: 4),
@@ -395,58 +457,186 @@ class _WorkoutPageState extends State<WorkoutPage> {
             ),
         ],
         const SizedBox(height: 12),
-        FilledButton(
-          onPressed: areaCount >= minTargetAreas && (!_useAi || !_buildingAi)
-              ? _buildRoutine
-              : null,
-          child: Text(
-            context.tr(
-              _useAi && _buildingAi ? 'Building with Gemma…' : 'Build routine',
-            ),
-          ),
-        ),
-        if (_routine.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Divider(),
-          const SizedBox(height: 8),
-          Text(
-            context.tr('Your routine'),
-            key: _result,
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 4),
-          if (_routineStatus case final status?) Text(context.tr(status)),
-          Text(
-            context.tr(
-              '{count} exercises · {sets} sets each · {rest}s rest between sets',
-              {
-                'count': _routine.length,
-                'sets': sets,
-                'rest': restBetweenSets(_minutes, _experience),
-              },
-            ),
-          ),
-          if (_minutes >= 60)
-            Text(
-              context.tr('Estimated workout time: {minutes} min', {
-                'minutes':
-                    (_routine.length *
-                            secondsPerExercise(
-                              _minutes,
-                              _experience,
-                              areaCount: areaCount,
-                            ) /
-                            60)
-                        .round(),
-              }),
-            ),
-          const SizedBox(height: 12),
-          for (final (index, item) in _routine.indexed) ...[
-            const Divider(),
-            _exerciseTile(index, item),
-          ],
-        ],
+        _buildButton(context),
       ],
+    );
+  }
+
+  Widget _exerciseCountPicker(BuildContext context) {
+    final maximum = _buildBaseline().length;
+    final minimum = _areas.length;
+    final count = (_preferredExerciseCount ?? maximum).clamp(minimum, maximum);
+    final localizations = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.tr('Number of exercises'),
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            IconButton(
+              tooltip: context.tr('Fewer exercises'),
+              onPressed: count > minimum
+                  ? () => _update(() => _preferredExerciseCount = count - 1)
+                  : null,
+              icon: const Icon(Icons.remove),
+            ),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                localizations.formatDecimal(count),
+                style: theme.textTheme.titleLarge,
+                semanticsLabel: context.tr('{count} exercises selected', {
+                  'count': localizations.formatDecimal(count),
+                }),
+              ),
+            ),
+            IconButton(
+              tooltip: context.tr('More exercises'),
+              onPressed: count < maximum
+                  ? () => _update(() => _preferredExerciseCount = count + 1)
+                  : null,
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        Text(
+          context.tr('Up to {count} for this workout', {
+            'count': localizations.formatDecimal(maximum),
+          }),
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildButton(BuildContext context) {
+    final building = _useAi && _buildingAi;
+    final colors = Theme.of(context).colorScheme;
+    return FilledButton(
+      onPressed: _areas.length >= minTargetAreas && !building
+          ? _buildRoutine
+          : null,
+      style: building
+          ? FilledButton.styleFrom(
+              disabledBackgroundColor: colors.primaryContainer,
+              disabledForegroundColor: colors.onPrimaryContainer,
+            )
+          : null,
+      child: building
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExcludeSemantics(
+                  child: SizedBox.square(
+                    dimension: 18,
+                    child: MediaQuery.disableAnimationsOf(context)
+                        ? Icon(
+                            Icons.hourglass_top,
+                            color: colors.onPrimaryContainer,
+                            size: 18,
+                          )
+                        : CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colors.onPrimaryContainer,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      context.tr('Building your routine…'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Text(context.tr('Build routine')),
+    );
+  }
+
+  Widget _routineResults(BuildContext context) {
+    final theme = Theme.of(context);
+    final areaCount = _areas.length;
+    final sets = setsPerExercise(_minutes, _experience, areaCount: areaCount);
+    return SliverPadding(
+      padding: AppLayout.pagePadding.copyWith(top: 0),
+      sliver: SliverFadeTransition(
+        opacity: _routineFade,
+        alwaysIncludeSemantics: true,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            // Keep the first exercise laid out as a scroll target even when
+            // the user scrolls back up while Gemma is building the routine.
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 16),
+                  const Divider(),
+                  const SizedBox(height: 8),
+                  Text(
+                    context.tr('Your routine'),
+                    key: _routineHeading,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  if (_routineStatus case final status?)
+                    Text(context.tr(status)),
+                  Text(
+                    context.tr(
+                      '{count} exercises · {sets} sets each · {rest}s rest between sets',
+                      {
+                        'count': _routine.length,
+                        'sets': sets,
+                        'rest': restBetweenSets(_minutes, _experience),
+                      },
+                    ),
+                  ),
+                  if (_minutes >= 60)
+                    Text(
+                      context.tr('Estimated workout time: {minutes} min', {
+                        'minutes':
+                            (_routine.length *
+                                    secondsPerExercise(
+                                      _minutes,
+                                      _experience,
+                                      areaCount: areaCount,
+                                    ) /
+                                    60)
+                                .round(),
+                      }),
+                    ),
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  KeyedSubtree(
+                    key: _firstExercise,
+                    child: _exerciseTile(0, _routine.first),
+                  ),
+                ],
+              ),
+            ),
+            SliverList.builder(
+              itemCount: _routine.length - 1,
+              itemBuilder: (context, index) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(),
+                  _exerciseTile(index + 1, _routine[index + 1]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -454,23 +644,15 @@ class _WorkoutPageState extends State<WorkoutPage> {
     final exercise = item.exercise;
     final photo = exercise.photo;
     final alternatives = _alternatives(item);
-    final reps = context.tr('{min}–{max} reps', {
-      'min': _experience.minReps,
-      'max': _experience.maxReps,
-    });
-    return RepDbImageChoice(
+    final current = RepDbImageChoice(
+      key: ValueKey(exercise.name),
       asset: repDbAsset('flat', repDbExerciseImages[exercise.name]),
-      builder: (context, illustration) => ListTile(
-        contentPadding: EdgeInsets.zero,
+      builder: (context, illustration) => _exerciseTileContent(
+        item.movement.area,
+        exercise,
         leading: illustration == null && photo == null
             ? null
             : _exercisePhoto(exercise.name, photo, illustration),
-        title: Text(context.tr(exercise.name)),
-        subtitle: Text(
-          '${context.tr(item.movement.area.label)} · ${_equipmentLabel(context, exercise)}\n'
-          '${exercise.perSide ? context.tr('{reps} per side', {'reps': reps}) : reps}',
-        ),
-        isThreeLine: true,
         trailing: alternatives.isEmpty
             ? null
             : IconButton(
@@ -481,6 +663,72 @@ class _WorkoutPageState extends State<WorkoutPage> {
                 onPressed: () => _swap(index, alternatives),
               ),
       ),
+    );
+
+    // Size the slot for any of its available exercises, including longer
+    // translated labels, without loading offstage photos or moving other rows.
+    return IndexedStack(
+      alignment: Alignment.topCenter,
+      children: [
+        if (MediaQuery.disableAnimationsOf(context))
+          current
+        else
+          AnimatedSwitcher(
+            duration: _swapDuration,
+            layoutBuilder: _swapLayout,
+            child: current,
+          ),
+        for (final option in item.movement.options)
+          if (option.isAvailable(widget.available))
+            _exerciseTileContent(
+              item.movement.area,
+              option,
+              leading:
+                  option.photo != null ||
+                      repDbExerciseImages.containsKey(option.name)
+                  ? const SizedBox.square(dimension: _exerciseImageSize)
+                  : null,
+              trailing: const IconButton(
+                onPressed: null,
+                icon: Icon(Icons.swap_horiz),
+              ),
+            ),
+      ],
+    );
+  }
+
+  static Widget _swapLayout(Widget? current, List<Widget> outgoing) => Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      for (final child in outgoing)
+        ExcludeSemantics(
+          key: child.key,
+          child: ExcludeFocus(child: IgnorePointer(child: child)),
+        ),
+      ?current,
+    ],
+  );
+
+  Widget _exerciseTileContent(
+    BodyArea area,
+    Exercise exercise, {
+    Widget? leading,
+    Widget? trailing,
+  }) {
+    final reps = context.tr('{min}–{max} reps', {
+      'min': _experience.minReps,
+      'max': _experience.maxReps,
+    });
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: leading,
+      title: Text(context.tr(exercise.name)),
+      subtitle: Text(
+        '${context.tr(area.label)} · ${_equipmentLabel(context, exercise)}\n'
+        '${exercise.perSide ? context.tr('{reps} per side', {'reps': reps}) : reps}',
+      ),
+      isThreeLine: true,
+      trailing: trailing,
     );
   }
 
@@ -524,13 +772,13 @@ class _WorkoutPageState extends State<WorkoutPage> {
           ),
         ),
         child: illustration == null
-            ? CommonsThumbnail(photo!, size: 56)
+            ? CommonsThumbnail(photo!, size: _exerciseImageSize)
             : ClipRRect(
                 borderRadius: radius,
                 child: Image.asset(
                   illustration,
-                  width: 56,
-                  height: 56,
+                  width: _exerciseImageSize,
+                  height: _exerciseImageSize,
                   cacheWidth: 168,
                   fit: BoxFit.contain,
                 ),
