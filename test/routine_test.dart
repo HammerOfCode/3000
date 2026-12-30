@@ -78,6 +78,31 @@ void main() {
     expect(fullBody(25).length, lessThan(fullBody(40).length));
   });
 
+  test(
+    'exercise counts respect the session caps and cover each target area',
+    () {
+      for (final (minutes, cap) in const [
+        (15, 4),
+        (25, 6),
+        (40, 8),
+        (60, 10),
+        (120, 12),
+      ]) {
+        List<RoutineItem> fullBody(int requested) => buildRoutine(
+          areas: fullBodyAreas,
+          available: Equipment.values.toSet(),
+          minutes: minutes,
+          experience: Experience.beginner,
+          exerciseCount: requested,
+        );
+        expect(fullBody(100), hasLength(cap));
+        final short = fullBody(1);
+        expect(short, hasLength(fullBodyAreas.length));
+        expect(short.map((item) => item.movement.area).toSet(), fullBodyAreas);
+      }
+    },
+  );
+
   test('longer targeted routines adjust their training volume', () {
     for (final experience in Experience.values) {
       final volumes = [

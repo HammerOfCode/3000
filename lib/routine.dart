@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'commons_photos.dart';
 import 'equipment_page.dart';
 
@@ -215,13 +217,18 @@ List<RoutineItem> buildRoutine({
   required Set<Equipment> available,
   required int minutes,
   required Experience experience,
+  int? exerciseCount,
 }) {
   if (areas.length < minTargetAreas || areas.length > maxTargetAreas) {
     throw ArgumentError.value(areas, 'areas', 'Select 2 to 4 target areas.');
   }
-  final count =
+  final timeBudget =
       (minutes * 60) ~/
       secondsPerExercise(minutes, experience, areaCount: areas.length);
+  final maximum = math.max(0, math.min(_exerciseLimit(minutes), timeBudget));
+  final count = (exerciseCount ?? maximum)
+      .clamp(math.min(areas.length, maximum), maximum)
+      .toInt();
   final matching = movements.where((movement) => areas.contains(movement.area));
   if (minutes >= 60) {
     final options = [
@@ -251,6 +258,14 @@ List<RoutineItem> buildRoutine({
       )
       .toList();
 }
+
+int _exerciseLimit(int minutes) => switch (minutes) {
+  <= 15 => 4,
+  <= 25 => 6,
+  <= 40 => 8,
+  <= 60 => 10,
+  _ => 12,
+};
 
 int restBetweenSets(int minutes, Experience experience) =>
     experience.restSeconds +
