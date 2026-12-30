@@ -35,6 +35,98 @@ void main() {
     expect(find.text('0 visits this week'), findsOneWidget);
   });
 
+  for (final reduceMotion in [false, true]) {
+    testWidgets(
+      'planner month and visit feedback with reduced motion $reduceMotion',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(412, 950);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final prefs = await preferences();
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reduceMotion),
+              child: child!,
+            ),
+            home: WeeklyPlannerPage(
+              preferences: prefs,
+              today: DateTime(2026, 11, 20),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final november = find.byKey(const ValueKey('2026-11-20'));
+        final december = find.byKey(const ValueKey('2026-12-15'));
+        Future<void> changeMonth(String arrow, Finder day, Matcher dx) async {
+          await tester.tap(find.byTooltip(arrow));
+          await tester.pump();
+          final slide = find.ancestor(
+            of: day,
+            matching: find.descendant(
+              of: find.byType(WeeklyPlannerPage),
+              matching: find.byType(SlideTransition),
+            ),
+          );
+          expect(day, findsOneWidget);
+          if (reduceMotion) {
+            expect(slide, findsNothing);
+          } else {
+            expect(tester.widget<SlideTransition>(slide).position.value.dx, dx);
+          }
+          await tester.pumpAndSettle();
+        }
+
+        await changeMonth('Next month', december, lessThan(0));
+        expect(november, findsNothing);
+        await changeMonth('Previous month', november, greaterThan(0));
+        expect(december, findsNothing);
+
+        final highlight = find.descendant(
+          of: november,
+          matching: find.byWidgetPredicate((widget) {
+            if (widget is! DecoratedBox ||
+                widget.position != DecorationPosition.foreground) {
+              return false;
+            }
+            final decoration = widget.decoration;
+            if (decoration is! ShapeDecoration) return false;
+            final shape = decoration.shape;
+            return shape is RoundedRectangleBorder && shape.side.color.a > 0;
+          }),
+        );
+        expect(highlight, findsNothing);
+        await tester.scrollUntilVisible(_logVisitButton, 150);
+        await tester.pumpAndSettle();
+        await tester.tap(_logVisitButton);
+        await tester.pump();
+        await tester.pump();
+        expect(
+          tester.widget<Semantics>(november).properties.label,
+          contains('1 visit'),
+        );
+        expect(find.text('1 day attended'), findsOneWidget);
+        expect(highlight, reduceMotion ? findsNothing : findsOneWidget);
+        await tester.pumpAndSettle();
+        expect(highlight, findsNothing);
+
+        await tester.tap(find.byTooltip('Remove a visit'));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          tester.widget<Semantics>(november).properties.label,
+          contains('0 visits'),
+        );
+        expect(find.text('0 days attended'), findsOneWidget);
+        expect(highlight, findsNothing);
+      },
+    );
+  }
+
   testWidgets('plans and visit counts persist for the selected calendar week', (
     tester,
   ) async {
@@ -64,12 +156,14 @@ void main() {
       isTrue,
     );
     expect(find.text('0 visits this week'), findsOneWidget);
+    expect(find.text('0 days attended'), findsOneWidget);
 
     for (var visit = 0; visit < 2; visit++) {
       await tester.tap(find.byTooltip('Log a visit'));
       await tester.pumpAndSettle();
     }
     expect(find.text('2 visits this week'), findsOneWidget);
+    expect(find.text('1 day attended'), findsOneWidget);
     expect(tester.widget<IconButton>(_logVisitButton).onPressed, isNull);
     expect(find.text('Daily visit limit reached.'), findsOneWidget);
 
@@ -95,6 +189,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await openPlanner();
     expect(find.text('1 visit this week'), findsOneWidget);
+    expect(find.text('1 day attended'), findsOneWidget);
     await tester.scrollUntilVisible(plan, 150);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
@@ -194,6 +289,12 @@ void main() {
     tester,
   ) async {
     final prefs = await preferences();
+    for (final day in ['2026-11-30', '2026-12-01', '2026-12-02']) {
+      await prefs.setString(
+        'planner.day.v1.$day',
+        '{"planned":false,"visits":1}',
+      );
+    }
     await tester.pumpWidget(
       MaterialApp(
         home: WeeklyPlannerPage(
@@ -204,6 +305,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('2 days attended'), findsOneWidget);
     expect(find.byKey(const ValueKey('2026-11-30')), findsOneWidget);
     expect(find.byKey(const ValueKey('2026-12-01')), findsOneWidget);
     expect(find.byKey(const ValueKey('2026-12-31')), findsOneWidget);
@@ -216,11 +318,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Semantics>(overlapDay).properties.selected, isTrue);
     expect(find.text('December 2026'), findsOneWidget);
+    expect(find.text('2 days attended'), findsOneWidget);
 
     await tester.ensureVisible(find.byTooltip('Next month'));
     await tester.tap(find.byTooltip('Next month'));
     await tester.pumpAndSettle();
     expect(find.text('January 2027'), findsOneWidget);
+    expect(find.text('0 days attended'), findsOneWidget);
     expect(find.byKey(const ValueKey('2027-01-31')), findsOneWidget);
     expect(find.byKey(const ValueKey('2027-02-01')), findsNothing);
 

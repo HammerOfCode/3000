@@ -53,19 +53,49 @@ class _GymDay {
   String encode() => jsonEncode({'planned': planned, 'visits': visits});
 }
 
-class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
+class _WeeklyPlannerPageState extends State<WeeklyPlannerPage>
+    with TickerProviderStateMixin {
   static const _dailyVisitLimit = 2;
   static const _membershipKey = 'planner.membership.v1';
 
   final _records = <String, _GymDay>{};
+  late final AnimationController _monthSlide;
+  late final AnimationController _visitHighlight;
   late DateTime _selected = _today;
   late DateTime _month = _firstOfMonth(_selected);
+  (DateTime month, DateTime selected)? _outgoingMonth;
+  DateTime? _highlightedDay;
   late GymMembership? _membership = GymMembership.decode(
     widget.preferences.getString(_membershipKey),
   );
   DateTime get _today => _moveDays(widget.today ?? DateTime.now(), 0);
   bool _saving = false;
   bool _editingMembership = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _monthSlide =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 240),
+        )..addStatusListener((status) {
+          if (status == AnimationStatus.completed) {
+            setState(() => _outgoingMonth = null);
+          }
+        });
+    _visitHighlight = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+  }
+
+  @override
+  void dispose() {
+    _monthSlide.dispose();
+    _visitHighlight.dispose();
+    super.dispose();
+  }
 
   String _storageKey(DateTime date) => 'planner.day.v1.${_dateKey(date)}';
 
@@ -80,10 +110,16 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     setState(() => _saving = true);
     final saved = await _writeRecord(_storageKey(date), next.encode());
     if (!mounted) return;
+    final highlightVisit =
+        saved &&
+        next.visits > _record(date).visits &&
+        !MediaQuery.disableAnimationsOf(context);
     setState(() {
       _saving = false;
       if (saved) _records[_dateKey(date)] = next;
+      if (highlightVisit) _highlightedDay = date;
     });
+    if (highlightVisit) _visitHighlight.forward(from: 0);
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -107,10 +143,17 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     return false;
   }
 
-  void _showDate(DateTime date) => setState(() {
-    _month = _firstOfMonth(date);
-    _selected = _moveDays(date, 0);
-  });
+  void _showDate(DateTime date) {
+    final month = _firstOfMonth(date);
+    final monthChanged = month != _month;
+    final slide = monthChanged && !MediaQuery.disableAnimationsOf(context);
+    setState(() {
+      if (monthChanged) _outgoingMonth = slide ? (_month, _selected) : null;
+      _month = month;
+      _selected = _moveDays(date, 0);
+    });
+    if (slide) _monthSlide.forward(from: 0);
+  }
 
   void _changeMonth(int offset) {
     final next = DateTime(_month.year, _month.month + offset);
@@ -180,11 +223,14 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     final dates = MaterialLocalizations.of(context);
     final today = _today;
     final selectedWeek = _monday(_selected);
-    final firstWeek = _monday(_month);
-    final lastWeek = _monday(DateTime(_month.year, _month.month + 1, 0));
     var total = 0;
     for (var day = 0; day < DateTime.daysPerWeek; day++) {
       total += _record(_moveDays(selectedWeek, day)).visits;
+    }
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    var daysAttended = 0;
+    for (var day = 0; day < daysInMonth; day++) {
+      if (_record(_moveDays(_month, day)).visits > 0) daysAttended++;
     }
     final selected = _record(_selected);
     final futureDay = _selected.isAfter(today);
@@ -267,6 +313,19 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
                 ),
               ],
             ),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                context.tr(
+                  daysAttended == 1
+                      ? '{count} day attended'
+                      : '{count} days attended',
+                  {'count': dates.formatDecimal(daysAttended)},
+                ),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
             const SizedBox(height: 8),
             ExcludeSemantics(
               child: Row(
@@ -283,24 +342,7 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
               ),
             ),
             const SizedBox(height: 6),
-            Column(
-              children: [
-                for (
-                  var week = firstWeek;
-                  !week.isAfter(lastWeek);
-                  week = _moveDays(week, DateTime.daysPerWeek)
-                )
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (var day = 0; day < DateTime.daysPerWeek; day++)
-                        Expanded(
-                          child: _calendarDay(_moveDays(week, day), expiry),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
+            _calendar(expiry),
             const SizedBox(height: AppLayout.gap),
             const Divider(),
             const SizedBox(height: AppLayout.gap),
@@ -384,24 +426,167 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
     );
   }
 
-  Widget _calendarDay(DateTime date, DateTime? expiry) {
+  Widget _calendar(DateTime? expiry) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final current = _monthGrid(
+      _month,
+      _selected,
+      expiry,
+      highlight: reduceMotion ? null : _highlightedDay,
+    );
+    final outgoing = _outgoingMonth;
+    if (reduceMotion || outgoing == null) return current;
+
+    final (previousMonth, previousSelection) = outgoing;
+    final direction = _month.isAfter(previousMonth) ? 1.0 : -1.0;
+    final distance = Offset(direction, 0);
+    final progress = _monthSlide.drive(
+      CurveTween(curve: Curves.easeInOutCubic),
+    );
+    return ClipRect(
+      child: Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          ExcludeFocus(
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: SlideTransition(
+                  position: Tween(
+                    begin: Offset.zero,
+                    end: distance,
+                  ).animate(progress),
+                  textDirection: Directionality.of(context),
+                  child: _monthGrid(previousMonth, previousSelection, expiry),
+                ),
+              ),
+            ),
+          ),
+          SlideTransition(
+            position: Tween(
+              begin: -distance,
+              end: Offset.zero,
+            ).animate(progress),
+            textDirection: Directionality.of(context),
+            child: current,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _monthGrid(
+    DateTime month,
+    DateTime selected,
+    DateTime? expiry, {
+    DateTime? highlight,
+  }) {
+    final lastWeek = _monday(DateTime(month.year, month.month + 1, 0));
+    return Column(
+      key: ValueKey(month),
+      children: [
+        for (
+          var week = _monday(month);
+          !week.isAfter(lastWeek);
+          week = _moveDays(week, DateTime.daysPerWeek)
+        )
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var day = 0; day < DateTime.daysPerWeek; day++)
+                Expanded(
+                  child: _calendarDay(
+                    _moveDays(week, day),
+                    month: month,
+                    selected: selected,
+                    expiry: expiry,
+                    highlight: highlight,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _calendarDay(
+    DateTime date, {
+    required DateTime month,
+    required DateTime selected,
+    DateTime? expiry,
+    DateTime? highlight,
+  }) {
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
     final record = _record(date);
-    final selected = date == _selected;
-    final inMonth = date.month == _month.month;
+    final isSelected = date == selected;
+    final inMonth = date.month == month.month;
     final isExpiry = date == expiry;
     final colors = theme.colorScheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppLayout.radius),
-      side: selected || date == _today
-          ? BorderSide(color: colors.primary, width: selected ? 2 : 1)
+      side: isSelected || date == _today
+          ? BorderSide(color: colors.primary, width: isSelected ? 2 : 1)
           : BorderSide.none,
+    );
+    final cell = Material(
+      shape: shape,
+      color: isSelected ? colors.primaryContainer : Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _selected = date),
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                Text(
+                  dates.formatDecimal(date.day),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: isSelected
+                        ? colors.onPrimaryContainer
+                        : inMonth
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant,
+                    fontWeight: inMonth ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: MediaQuery.textScalerOf(context).scale(13) * 1.3,
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (record.planned)
+                        const Icon(Icons.event_available, size: 13),
+                      if (isExpiry)
+                        Icon(
+                          Icons.flag_outlined,
+                          size: 13,
+                          color: colors.primary,
+                        ),
+                      if (record.visits > 0)
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            dates.formatDecimal(record.visits),
+                            style: theme.textTheme.labelSmall,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
     return Semantics(
       key: ValueKey(_dateKey(date)),
       button: true,
-      selected: selected,
+      selected: isSelected,
       label: [
         dates.formatFullDate(date),
         if (record.planned) context.tr('planned gym day'),
@@ -410,62 +595,27 @@ class _WeeklyPlannerPageState extends State<WeeklyPlannerPage> {
           'count': dates.formatDecimal(record.visits),
         }),
       ].join(', '),
-      child: Material(
-        shape: shape,
-        color: selected ? colors.primaryContainer : Colors.transparent,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => setState(() => _selected = date),
-          child: ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Column(
-                children: [
-                  Text(
-                    dates.formatDecimal(date.day),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: selected
-                          ? colors.onPrimaryContainer
-                          : inMonth
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
-                      fontWeight: inMonth ? FontWeight.w700 : FontWeight.w400,
+      child: date == highlight
+          ? AnimatedBuilder(
+              animation: _visitHighlight,
+              child: cell,
+              builder: (context, child) => DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: ShapeDecoration(
+                  shape: shape.copyWith(
+                    side: BorderSide(
+                      color: colors.primary.withValues(
+                        alpha:
+                            1 - Curves.easeIn.transform(_visitHighlight.value),
+                      ),
+                      width: 4,
                     ),
                   ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight:
-                          MediaQuery.textScalerOf(context).scale(13) * 1.3,
-                    ),
-                    child: Wrap(
-                      alignment: WrapAlignment.center,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (record.planned)
-                          const Icon(Icons.event_available, size: 13),
-                        if (isExpiry)
-                          Icon(
-                            Icons.flag_outlined,
-                            size: 13,
-                            color: colors.primary,
-                          ),
-                        if (record.visits > 0)
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              dates.formatDecimal(record.visits),
-                              style: theme.textTheme.labelSmall,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
+                child: child,
               ),
-            ),
-          ),
-        ),
-      ),
+            )
+          : cell,
     );
   }
 }

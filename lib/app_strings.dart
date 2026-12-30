@@ -272,6 +272,8 @@ const _korean = {
   'Could not save membership. Try again.': '이용권을 저장하지 못했습니다. 다시 시도하세요.',
   '{count} visit this week': '이번 주 운동 {count}회',
   '{count} visits this week': '이번 주 운동 {count}회',
+  '{count} day attended': '운동한 날 {count}일',
+  '{count} days attended': '운동한 날 {count}일',
   'Plan gym day': '운동하는 날로 계획',
   'Visits': '운동 횟수',
   'Remove a visit': '운동 횟수 빼기',
