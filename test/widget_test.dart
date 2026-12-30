@@ -278,7 +278,7 @@ void main() {
     expect(find.text('31–33 kg'), findsOneWidget);
   });
 
-  testWidgets('emoji and optional mood save without profile measurements', (
+  testWidgets('the emoji and mood bubble open the saved mood picker', (
     tester,
   ) async {
     final prefs = await preferences();
@@ -288,8 +288,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fox'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set mood'));
+    await tester.tap(find.text('🦊'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose mood'), findsOneWidget);
     await tester.tap(find.text('Focused'));
     await tester.pumpAndSettle();
     expect(find.text('🦊'), findsOneWidget);
@@ -300,6 +301,7 @@ void main() {
     expect(find.text('🦊'), findsOneWidget);
     await tester.tap(find.text('Mood · Focused'));
     await tester.pumpAndSettle();
+    expect(find.text('Choose mood'), findsOneWidget);
     await tester.tap(find.text('No mood'));
     await tester.pumpAndSettle();
     expect(find.text('Set mood'), findsOneWidget);
